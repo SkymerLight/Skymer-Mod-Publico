@@ -3,12 +3,12 @@
   window.__mmKeepAlive = true;
   const raf = window.requestAnimationFrame.bind(window);
   const caf = window.cancelAnimationFrame.bind(window);
-  const fila = new Map();
+  let fila = Object.create(null), tem = 0;
   let seq = 0, relogio = null;
   const tick = () => {
-    if (!fila.size) return;
-    const cbs = [...fila.values()];
-    fila.clear();
+    if (!tem) return;
+    const cbs = Object.values(fila);
+    fila = Object.create(null); tem = 0;
     const t = performance.now();
     for (const cb of cbs) { try { cb(t); } catch (e) { console.error(e); } }
   };
@@ -24,11 +24,11 @@
   window.requestAnimationFrame = function (cb) {
     if ((!window.__mmMinimized && !document.hidden) || !ligar()) return raf(cb);
     const id = -(++seq);
-    fila.set(id, cb);
+    fila[id] = cb; tem++;
     return id;
   };
   window.cancelAnimationFrame = function (id) {
-    if (id < 0) fila.delete(id); else caf(id);
+    if (id < 0) { if (fila[id]) { delete fila[id]; tem--; } } else caf(id);
   };
 })();
 
@@ -15280,6 +15280,7 @@ const sortCfg = {
   raio: Math.min(15, Math.max(2, Number(localStorage.getItem('dsk_sort_raio')) || 8)),
   pilhas: (() => { try { return JSON.parse(localStorage.getItem('dsk_sort_pilhas') || '{}') || {}; } catch (_) { return {}; } })(),
 };
+delete sortCfg.pilhas.sem;
 dsk.sortCfg = sortCfg;
 const sortSalvar = () => { try { localStorage.setItem('dsk_sort_pilhas', JSON.stringify(sortCfg.pilhas)); } catch (_) {} };
 
@@ -15303,11 +15304,24 @@ function sortProximo(e) {
     if (filtro && !(o.name || '').toLowerCase().includes(filtro)) continue;
     if (xGetDistance(e.inicio.x, e.inicio.y, o.x, o.y) > sortCfg.raio) continue;
     if (sortEhPilha(o.x, o.y)) continue;
+    if (e.descarte && e.descarte[o.x + ',' + o.y]) continue;
     if (e.pular[o.x + ',' + o.y] > agora) continue;
     const d = xGetDistance(myself.x, myself.y, o.x, o.y);
     if (d < md) { md = d; melhor = o; }
   }
   return melhor;
+}
+function sortLadoLivre(o) {
+  const op = [[2, 0], [-2, 0], [0, 2], [0, -2], [2, 1], [-2, 1], [2, -1], [-2, -1]];
+  const temItem = (x, y) => objects.items.some(i => i && i.can_pickup === 1 && i.x === x && i.y === y);
+  let reserva = null;
+  for (const [dx, dy] of op) {
+    const x = o.x + dx, y = o.y + dy;
+    if (occupied(x, y) !== 0 || sortEhPilha(x, y)) continue;
+    if (!temItem(x, y)) return { x, y };
+    if (!reserva) reserva = { x, y };
+  }
+  return reserva;
 }
 async function sortVestirELer() {
   await xDoClearChat('You wear the');
@@ -15322,11 +15336,12 @@ async function sortVestirELer() {
 
 criarBot({ chave: 'sort', nome: 'Sort Fooders', cmd: '/sort', reparo: false, intervalo: 300,
   aoLigar: (bot, e) => {
-    if (!sortCfg.pilhas.sem && !SORT_RUNAS.some(r => [1, 2, 3, 4, 5].some(n => sortCfg.pilhas[r + n]))) {
+    if (!SORT_RUNAS.some(r => [1, 2, 3, 4, 5].some(n => sortCfg.pilhas[r + n]))) {
       dsk.localMsg('Sort Fooders: marque as pilhas no painel primeiro', '#f55');
       return false;
     }
     e.pular = {};
+    e.descarte = {};
   },
   detalhe: () => `(pegando ${sortCfg.item || 'qualquer item'} até ${sortCfg.raio} tiles daqui)`,
   passo: async (bot, e) => {
@@ -15342,16 +15357,21 @@ criarBot({ chave: 'sort', nome: 'Sort Fooders', cmd: '/sort', reparo: false, int
       await xDoPickUp();
       await xDelay(600);
       if (inv[0]?.sprite === undefined) { e.pular[alvo.x + ',' + alvo.y] = Date.now() + 60000; return; }
+      e.pegou = { x: alvo.x, y: alvo.y };
       e.linha = await sortVestirELer();
     } else if (e.linha === undefined) {
       if (inv[0].equip === 1) { await xDoUseSlot(0); await xDelay(500); }
       e.linha = await sortVestirELer();
     }
     const chave = sortPilhaDe(e.linha);
-    const dest = sortCfg.pilhas[chave] || sortCfg.pilhas.sem;
-    if (!dest) { bot.desligar(`sem lugar marcado para ${sortNomePilha(chave)} nem para Sem runa`); return; }
-    if (!sortCfg.pilhas[chave]) bot.avisar(`${sortNomePilha(chave)} sem lugar marcado, vai para Sem runa`, '#fa5', 30000);
-    if (!(await xMoveTo(dest.x, dest.y, { timeout: 15000 }))) { bot.avisar(`não consegui chegar na pilha ${sortNomePilha(chave)}`, '#f55', 15000); return; }
+    let dest = chave === 'sem' ? null : sortCfg.pilhas[chave];
+    if (!dest) {
+      if (chave !== 'sem') bot.avisar(`${sortNomePilha(chave)} sem lugar marcado, larguei do lado`, '#fa5', 30000);
+      dest = sortLadoLivre(e.pegou || myself);
+      if (!dest) { bot.avisar('sem espaço livre do lado para largar', '#f55', 15000); return; }
+      e.descarte[dest.x + ',' + dest.y] = 1;
+    }
+    if (!(await xMoveTo(dest.x, dest.y, { timeout: 15000 }))) { bot.avisar(`não consegui chegar em ${dest.x}, ${dest.y}`, '#f55', 15000); return; }
     await xDelay(300);
     await xDoDropSlot(1, 1);
     await xDelay(700);
@@ -15365,8 +15385,18 @@ dsk.sortPainel = skMiniPainel('skymer-sort', 'Sort Fooders', 'filtro', (corpo, e
   const ligar = skBotaoLigar(el, '/sort', () => !!dsk.sort.enabled);
   const linItem = el('div', 'p-lin');
   const inItem = el('input'); inItem.type = 'text'; inItem.value = sortCfg.item; inItem.style.width = '130px'; inItem.style.textAlign = 'left';
+  inItem.placeholder = 'digite ou escolha';
+  const lista = el('datalist'); lista.id = 'skymer-sort-itens';
+  inItem.setAttribute('list', lista.id);
+  const encherLista = () => {
+    const nomes = new Set(['Noble Jacket', 'Friar Robe', 'Spindle']);
+    if (skNoJogo()) for (const o of objects.items) if (o && o.can_pickup === 1 && o.name && xGetDistance(myself.x, myself.y, o.x, o.y) <= 15) nomes.add(o.name);
+    lista.replaceChildren(...[...nomes].sort().map(n => { const op = el('option'); op.value = n; return op; }));
+  };
+  encherLista();
+  inItem.addEventListener('focus', encherLista);
   inItem.onchange = () => { sortCfg.item = inItem.value.trim(); localStorage.setItem('dsk_sort_item', sortCfg.item); };
-  linItem.append(el('span', null, 'Item que ele pega'), inItem);
+  linItem.append(el('span', null, 'Item que ele pega'), inItem, lista);
   const linRaio = el('div', 'p-lin');
   const inRaio = el('input'); inRaio.type = 'number'; inRaio.min = '2'; inRaio.max = '15'; inRaio.value = sortCfg.raio;
   inRaio.onchange = () => {
@@ -15382,17 +15412,17 @@ dsk.sortPainel = skMiniPainel('skymer-sort', 'Sort Fooders', 'filtro', (corpo, e
   grade.style.cssText = 'display:grid;grid-template-columns:auto repeat(5,1fr);gap:4px;align-items:center';
   const botoes = {};
   grade.append(el('span'));
-  [1, 2, 3, 4, 5].forEach(n => { const h = el('span', 'p-info', String(n)); h.style.textAlign = 'center'; grade.append(h); });
+  SORT_RUNAS.forEach(r => { const h = el('span', 'p-info', r); h.style.cssText = 'text-align:center;font-size:10px;overflow:hidden;text-overflow:ellipsis'; grade.append(h); });
   const marcarPilha = k => {
     if (!skNoJogo()) return;
     sortCfg.pilhas[k] = { x: myself.x, y: myself.y };
     sortSalvar();
     pintar();
   };
-  SORT_RUNAS.forEach(r => {
-    const nm = el('span', 'p-info', r); nm.style.paddingRight = '4px';
+  [1, 2, 3, 4, 5].forEach(n => {
+    const nm = el('span', 'p-info', 'Nv ' + n); nm.style.paddingRight = '4px';
     grade.append(nm);
-    [1, 2, 3, 4, 5].forEach(n => {
+    SORT_RUNAS.forEach(r => {
       const k = r + n;
       const b = el('button', 'p-b', String(n));
       b.style.padding = '0'; b.style.height = '28px';
@@ -15402,23 +15432,20 @@ dsk.sortPainel = skMiniPainel('skymer-sort', 'Sort Fooders', 'filtro', (corpo, e
     });
   });
   const linSem = el('div', 'p-btns');
-  const bSem = el('button', 'p-b', 'Sem runa');
-  bSem.onclick = () => marcarPilha('sem');
-  botoes.sem = bSem;
   const bGrade = el('button', 'p-b', 'Montar grade daqui');
-  bGrade.title = 'Você fica no canto de cima à esquerda: cada runa vira uma linha para baixo, níveis 1 a 5 para a direita, e Sem runa logo depois do nível 5 da primeira linha.';
+  bGrade.title = 'Você fica no canto de cima à esquerda, igual ao painel: cada runa vira uma coluna para a direita e os níveis 1 a 5 para baixo.';
   bGrade.onclick = () => {
     if (!skNoJogo()) return;
     const x0 = myself.x, y0 = myself.y;
-    SORT_RUNAS.forEach((r, i) => [1, 2, 3, 4, 5].forEach(n => { sortCfg.pilhas[r + n] = { x: x0 + n - 1, y: y0 + i }; }));
-    sortCfg.pilhas.sem = { x: x0 + 5, y: y0 };
+    SORT_RUNAS.forEach((r, i) => [1, 2, 3, 4, 5].forEach(n => { sortCfg.pilhas[r + n] = { x: x0 + i, y: y0 + n - 1 }; }));
+    delete sortCfg.pilhas.sem;
     sortSalvar();
     pintar();
     dsk.localMsg('Sort: grade de pilhas montada a partir daqui', '#9cf');
   };
   const bLimpar = el('button', 'p-b', 'Limpar');
   bLimpar.onclick = () => { sortCfg.pilhas = {}; sortSalvar(); pintar(); };
-  linSem.append(bSem, bGrade, bLimpar);
+  linSem.append(bGrade, bLimpar);
   cx.append(grade, linSem);
   function pintar() {
     Object.entries(botoes).forEach(([k, b]) => {
@@ -15432,7 +15459,7 @@ dsk.sortPainel = skMiniPainel('skymer-sort', 'Sort Fooders', 'filtro', (corpo, e
   const cxVer = el('div', 'p-caixa');
   cxVer.append(el('div', 'p-info', 'O que ele está vendo'), info);
   corpo.append(ligar, linItem, linRaio, cx, cxVer,
-    el('div', 'p-info', 'Slot 1 vazio. Ligue em cima do monte: ele pega o item mais perto (menos os que já estão nas pilhas), veste, lê as runas e leva para a pilha da runa de maior nível. Empate de nível vai na ordem Ancient, Stained, Glowing, Radiant, Humming. Depois volta ao início.'));
+    el('div', 'p-info', 'Slot 1 vazio. Ligue em cima do monte: ele pega o item mais perto (menos os que já estão nas pilhas), veste, lê as runas e leva para a pilha da runa de maior nível. Empate de nível vai na ordem Ancient, Stained, Glowing, Radiant, Humming. Sem runa: larga dois passos ao lado de onde pegou e não pega de novo. Depois volta ao início.'));
   return () => {
     ligar.atualizar();
     if (!skNoJogo()) { info.textContent = 'Entre no jogo para detectar.'; return; }
@@ -15440,7 +15467,7 @@ dsk.sortPainel = skMiniPainel('skymer-sort', 'Sort Fooders', 'filtro', (corpo, e
     const ini = e.inicio || { x: myself.x, y: myself.y };
     const filtro = sortCfg.item.trim().toLowerCase();
     const n = objects.items.filter(o => o && o.can_pickup === 1 && (!filtro || (o.name || '').toLowerCase().includes(filtro))
-      && xGetDistance(ini.x, ini.y, o.x, o.y) <= sortCfg.raio && !sortEhPilha(o.x, o.y)).length;
+      && xGetDistance(ini.x, ini.y, o.x, o.y) <= sortCfg.raio && !sortEhPilha(o.x, o.y) && !(e.descarte && e.descarte[o.x + ',' + o.y])).length;
     const marcadas = Object.keys(sortCfg.pilhas).length;
     info.classList.toggle('ruim', !marcadas);
     info.textContent = `${n} item(ns) para separar perto · ${marcadas} de 26 pilhas marcadas${inv[0]?.sprite !== undefined ? ' · slot 1 ocupado' : ''}`;
