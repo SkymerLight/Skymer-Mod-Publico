@@ -1,3 +1,37 @@
+(() => {
+  if (window.__mmKeepAlive || window.__skymerCelular) return;
+  window.__mmKeepAlive = true;
+  const raf = window.requestAnimationFrame.bind(window);
+  const caf = window.cancelAnimationFrame.bind(window);
+  const fila = new Map();
+  let seq = 0, relogio = null;
+  const tick = () => {
+    if (!fila.size) return;
+    const cbs = [...fila.values()];
+    fila.clear();
+    const t = performance.now();
+    for (const cb of cbs) { try { cb(t); } catch (e) { console.error(e); } }
+  };
+  const ligar = () => {
+    if (relogio) return relogio !== 'falhou';
+    try {
+      const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 16)'], { type: 'text/javascript' }));
+      relogio = new Worker(url);
+      relogio.onmessage = tick;
+      return true;
+    } catch (e) { relogio = 'falhou'; return false; }
+  };
+  window.requestAnimationFrame = function (cb) {
+    if ((!window.__mmMinimized && !document.hidden) || !ligar()) return raf(cb);
+    const id = -(++seq);
+    fila.set(id, cb);
+    return id;
+  };
+  window.cancelAnimationFrame = function (id) {
+    if (id < 0) fila.delete(id); else caf(id);
+  };
+})();
+
 (async function() {
 
     await new Promise(function(resolve) {
@@ -1025,6 +1059,8 @@ dsk.setCmd('/craft', () => {
     const btn = cmPanel.querySelector('[data-cm="playbtn"]');
     if (!btn) return;
     const on = !!dsk.craft?.enabled;
+    if (btn._skOn === on) return;
+    btn._skOn = on;
     btn.textContent       = on ? '⏹ Stop' : '▶ Play';
     btn.style.background  = on ? '#3a1622' : '#123a33';
     btn.style.borderColor = on ? '#ff5c7a' : '#2ee6a6';
@@ -1231,7 +1267,7 @@ dsk.ginfo.showSessionTime = false;
 dsk.ginfo.sessionStartTime = Date.now();
 
 dsk.ginfo.label = jv.text('Ginfo label', {
-  font: '14px Segoe UI',
+  font: '13px Segoe UI',
   fill: '0xFFFFFF',
   stroke: jv.color_medium,
   strokeThickness: 4,
@@ -1275,7 +1311,7 @@ dsk.setCmd('/inv', () => {
 });
 
 dsk.invManager.heading = jv.text('Inventory Manager', {
-  font: '18px Segoe UI',
+  font: '16px Segoe UI',
   fill: 0xffffff,
   lineJoin: 'round',
   stroke: 0x555555,
@@ -3203,7 +3239,7 @@ dsk.setCmd('/abl', () => {
 });
 
 am.header = jv.text('Abilities', {
-  font: '18px Segoe UI',
+  font: '16px Segoe UI',
   fill: 0xffffff,
   lineJoin: 'round',
   stroke: 0x555555,
@@ -3465,11 +3501,11 @@ dsk.setCmd('/skills', () => {
     const elSkill = acmPanel.querySelector('[data-acm="skill"]');
     const elCurSk = acmPanel.querySelector('[data-acm="curskill"]');
     const elCurLv = acmPanel.querySelector('[data-acm="curlvl"]');
-    if (elLvl)   elLvl.textContent   = `atual: ${window.currentLevel ?? 0}`;
-    if (elSlot)  elSlot.textContent  = `atual: ${window.slotAtual ?? 1}`;
-    if (elSkill) elSkill.textContent = `atual: ${window.skillName || 'none'}`;
-    if (elCurSk) elCurSk.textContent = `skill: ${window.skillName || 'none'}`;
-    if (elCurLv) elCurLv.textContent = `nivel: ${window.skillLevel ?? 0}`;
+    { const v = `atual: ${window.currentLevel ?? 0}`; if (elLvl && elLvl._skV !== v) { elLvl._skV = v; elLvl.textContent = v; } }
+    { const v = `atual: ${window.slotAtual ?? 1}`; if (elSlot && elSlot._skV !== v) { elSlot._skV = v; elSlot.textContent = v; } }
+    { const v = `atual: ${window.skillName || 'none'}`; if (elSkill && elSkill._skV !== v) { elSkill._skV = v; elSkill.textContent = v; } }
+    { const v = `skill: ${window.skillName || 'none'}`; if (elCurSk && elCurSk._skV !== v) { elCurSk._skV = v; elCurSk.textContent = v; } }
+    { const v = `nivel: ${window.skillLevel ?? 0}`; if (elCurLv && elCurLv._skV !== v) { elCurLv._skV = v; elCurLv.textContent = v; } }
   }
 
   dsk.on('postLoop', () => { if (acmPanel) renderValues(); });
@@ -4767,7 +4803,9 @@ dsk.menu.rebuild = () => {
 dsk.menu.refresh = () => {
   dsk.menu.btns.forEach(btn => {
     if (!btn.item || btn.item.type === 'section') return;
-    const on = btn.item.state();
+    const on = !!btn.item.state();
+    if (btn._skOn === on && btn.lbl.text === btn.item.label) return;
+    btn._skOn = on;
     btn.lbl.text    = btn.item.label;
     btn.status.text = on ? 'ON' : 'OFF';
     btn.status.style.fill = on ? 0x00ff00 : 0xff4444;
@@ -4776,10 +4814,6 @@ dsk.menu.refresh = () => {
 };
 
 dsk.menu.rebuild();
-
-dsk.on('postLoop', () => {
-  if (!dsk.menu.visible) return;
-});
 
 dsk.on('postLoop', () => {
   if (!dsk.menu.visible) return;
@@ -6638,7 +6672,7 @@ window.wcStat = window.wcStat ?? {
   dsk.on('postLoop', () => {
     if (!wcmPanel) return;
     const q = k => wcmPanel.querySelector(`[data-wcm="${k}"]`);
-    const set = (k, v) => { const el = q(k); if (el) el.textContent = v; };
+    const set = (k, v) => { const el = q(k); if (el && el._skV !== v) { el._skV = v; el.textContent = v; } };
     const wp = xTemp[70] ?? 0, maxWp = xTemp[71] ?? 19;
     set('status', dsk.wcave?.enabled ? '🟢 Ativo' : '🔴 Pausado');
     set('wp',     `WP: ${wp} / ${maxWp}`);
@@ -7124,7 +7158,7 @@ dsk.snakepit = { enabled: false };
   dsk.on('postLoop', () => {
     if (!spPanel) return;
     const q   = k => spPanel.querySelector(`[data-spm="${k}"]`);
-    const set  = (k, v) => { const el = q(k); if (el) el.textContent = v; };
+    const set  = (k, v) => { const el = q(k); if (el && el._skV !== v) { el._skV = v; el.textContent = v; } };
     const wp    = xTemp[90] ?? 0;
     const maxWp = xTemp[91] ?? 42;
     set('status', dsk.snakepit?.enabled ? '🟢 Ativo' : '🔴 Pausado');
@@ -7220,7 +7254,7 @@ dsk.snakepit = { enabled: false };
     voltasVal.textContent = `Voltas p/ reparar: ${window.spRepVoltas ?? 3}`;
     Object.assign(voltasVal.style, { color: '#2ee6a6', fontSize: '11px' });
     voltasLbl.appendChild(voltasTit); voltasLbl.appendChild(voltasVal);
-    dsk.on('postLoop', () => { if (!spPanel) return; const el = spPanel.querySelector('[data-spm="voltas"]'); if (el) el.textContent = `Voltas p/ reparar: ${window.spRepVoltas ?? 3}`; });
+    dsk.on('postLoop', () => { if (!spPanel) return; const el = spPanel.querySelector('[data-spm="voltas"]'); { const v = `Voltas p/ reparar: ${window.spRepVoltas ?? 3}`; if (el && el._skV !== v) { el._skV = v; el.textContent = v; } } });
 
     const voltasBtns = document.createElement('div');
     Object.assign(voltasBtns.style, { display: 'flex', gap: '4px' });
@@ -7599,7 +7633,7 @@ dsk.snow = { enabled: false };
   dsk.on('postLoop', () => {
     if (!snPanel) return;
     const q   = k => snPanel.querySelector(`[data-snm="${k}"]`);
-    const set  = (k, v) => { const el = q(k); if (el) el.textContent = v; };
+    const set  = (k, v) => { const el = q(k); if (el && el._skV !== v) { el._skV = v; el.textContent = v; } };
     const wp    = xTemp[160] ?? 0;
     const maxWp = xTemp[161] ?? 37;
     set('status', dsk.snow?.enabled ? '🟢 Ativo' : '🔴 Pausado');
@@ -7695,7 +7729,7 @@ dsk.snow = { enabled: false };
     voltasVal.textContent = `Voltas p/ reparar: ${window.snRepVoltas ?? 3}`;
     Object.assign(voltasVal.style, { color: '#a8d8ff', fontSize: '11px' });
     voltasLbl.appendChild(voltasTit); voltasLbl.appendChild(voltasVal);
-    dsk.on('postLoop', () => { if (!snPanel) return; const el = snPanel.querySelector('[data-snm="voltas"]'); if (el) el.textContent = `Voltas p/ reparar: ${window.snRepVoltas ?? 3}`; });
+    dsk.on('postLoop', () => { if (!snPanel) return; const el = snPanel.querySelector('[data-snm="voltas"]'); { const v = `Voltas p/ reparar: ${window.snRepVoltas ?? 3}`; if (el && el._skV !== v) { el._skV = v; el.textContent = v; } } });
 
     const voltasBtns = document.createElement('div');
     Object.assign(voltasBtns.style, { display: 'flex', gap: '4px' });
@@ -8089,7 +8123,7 @@ dsk.cemetery = { enabled: false };
   dsk.on('postLoop', () => {
     if (!cmPanel) return;
     const q  = k => cmPanel.querySelector(`[data-cmm="${k}"]`);
-    const set = (k, v) => { const el = q(k); if (el) el.textContent = v; };
+    const set = (k, v) => { const el = q(k); if (el && el._skV !== v) { el._skV = v; el.textContent = v; } };
 
     const wp    = xTemp[80] ?? 0;
     const maxWp = xTemp[81] ?? 15;
@@ -8211,7 +8245,7 @@ dsk.cemetery = { enabled: false };
     dsk.on('postLoop', () => {
       if (!cmPanel) return;
       const el = cmPanel.querySelector('[data-cmm="voltas"]');
-      if (el) el.textContent = `Voltas p/ reparar: ${window.cmRepVoltas ?? 3}`;
+      { const v = `Voltas p/ reparar: ${window.cmRepVoltas ?? 3}`; if (el && el._skV !== v) { el._skV = v; el.textContent = v; } }
     });
 
     const voltasBtns = document.createElement('div');
@@ -9466,13 +9500,14 @@ async function xMystAtacar() {
   dsk.on('postLoop', () => {
     if (!mmPanel) return;
     const q = k => mmPanel.querySelector(`[data-mm="${k}"]`);
-    const set = (k, v) => { const el = q(k); if (el) el.textContent = v; };
+    const set = (k, v) => { const el = q(k); if (el && el._skV !== v) { el._skV = v; el.textContent = v; } };
     set('mob',    `Mob: ${window.xMob ?? '-'}`);
     set('hp',     `HP: ${hp_status?.val?.toFixed(1) ?? '-'}%`);
     set('target', `Target: ${xTemp[13]?.name ?? 'nenhum'}`);
     set('status', dsk.myst?.enabled ? '● ON' : '○ OFF');
     const statusEl = q('status');
-    if (statusEl) statusEl.style.color = dsk.myst?.enabled ? '#5f5' : '#f55';
+    const corSt = dsk.myst?.enabled ? '#5f5' : '#f55';
+    if (statusEl && statusEl._skCor !== corSt) { statusEl._skCor = corSt; statusEl.style.color = corSt; }
   });
 
   const mobPresets = ['ratraccoon', 'wolf', 'snake', 'Polar Bear'];
@@ -13392,7 +13427,7 @@ dsk.tsc = {
     const top = skills.find(s => s.isTop);
 
     const q = k => tscPanel.querySelector(`[data-tsc="${k}"]`);
-    const set = (k, v) => { const el = q(k); if (el) el.textContent = v; };
+    const set = (k, v) => { const el = q(k); if (el && el._skV !== v) { el._skV = v; el.textContent = v; } };
     set('char', `Char Level: ${charLevel}`);
     set('top',  top ? `Skill mais alta (nível nominal): ${top.name} ${top.nom.toFixed(1)}. Na tabela, "upar até" = nível e % que cada skill precisa alcançar para empatar com ela.` : 'TOP: -');
     set('page', `${page + 1}/${total || 1}`);
@@ -13914,6 +13949,8 @@ async function xRecursosTick() {
     const btn = rcPanel.querySelector('[data-rc="playbtn"]');
     if (!btn) return;
     const on = !!dsk.recursos?.enabled;
+    if (btn._skOn === on) return;
+    btn._skOn = on;
     btn.textContent       = on ? '⏹ Stop' : '▶ Play';
     btn.style.background  = on ? '#3a1622' : '#123a33';
     btn.style.borderColor = on ? '#ff5c7a' : '#2ee6a6';
@@ -16666,7 +16703,7 @@ async function xSSDHuntRepair() {
   dsk.on('postLoop', () => {
     if (!ssdhPanel) return;
     const q   = k => ssdhPanel.querySelector(`[data-ssdhm="${k}"]`);
-    const set = (k, v) => { const el = q(k); if (el) el.textContent = v; };
+    const set = (k, v) => { const el = q(k); if (el && el._skV !== v) { el._skV = v; el.textContent = v; } };
     const wp    = xTemp[182] ?? 0;
     const maxWp = xTemp[183] ?? 25;
     set('status', dsk.ssdhunt?.enabled ? '🟢 Ativo' : '🔴 Pausado');
@@ -17159,7 +17196,7 @@ dsk.questHud = { enabled: false, dragging: false, ox: 0, oy: 0 };
 
 dsk.questHud.label = jv.text('', {
   font: '13px Segoe UI',
-  fill: 0x00FFFF,
+  fill: 0x01ffe6,
   stroke: 0x000000,
   strokeThickness: 3,
   lineJoin: 'round',
