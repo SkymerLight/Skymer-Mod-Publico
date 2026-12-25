@@ -3,33 +3,72 @@
   window.__mmKeepAlive = true;
   const raf = window.requestAnimationFrame.bind(window);
   const caf = window.cancelAnimationFrame.bind(window);
-  let fila = Object.create(null), tem = 0;
-  let seq = 0, relogio = null;
-  const tick = () => {
-    if (!tem) return;
-    const cbs = Object.values(fila);
-    fila = Object.create(null); tem = 0;
-    const t = performance.now();
-    for (const cb of cbs) { try { cb(t); } catch (e) { console.error(e); } }
+  const nST = window.setTimeout.bind(window), nSI = window.setInterval.bind(window);
+  const nCT = window.clearTimeout.bind(window), nCI = window.clearInterval.bind(window);
+  let quadros = Object.create(null), temQ = 0, seqQ = 0;
+  const timers = Object.create(null);
+  let seqT = 10000000, relogio = null;
+  const escondido = () => !!window.__mmMinimized || document.hidden;
+  const pingar = () => {
+    try {
+      if (!escondido() || typeof send !== 'function' || typeof connection === 'undefined' || !connection || connection.readyState !== 1) return;
+      if (typeof last_ping === 'number' && Date.now() - last_ping < 9000) return;
+      send({ type: 'P' });
+      last_ping = Date.now();
+    } catch (e) {}
+  };
+  let ultimoPing = 0;
+  const aoTick = ev => {
+    const id = ev.data;
+    if (id === 0) {
+      const agora = Date.now();
+      if (agora - ultimoPing > 1000) { ultimoPing = agora; pingar(); }
+      if (!temQ) return;
+      const cbs = Object.values(quadros);
+      quadros = Object.create(null); temQ = 0;
+      const t = performance.now();
+      for (const cb of cbs) { try { cb(t); } catch (e) { console.error(e); } }
+      return;
+    }
+    const tm = timers[id];
+    if (!tm) return;
+    if (!tm.rep) delete timers[id];
+    try { tm.fn.apply(window, tm.args); } catch (e) { console.error(e); }
   };
   const ligar = () => {
     if (relogio) return relogio !== 'falhou';
     try {
-      const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 16)'], { type: 'text/javascript' }));
-      relogio = new Worker(url);
-      relogio.onmessage = tick;
+      const cod = 'const t={};onmessage=e=>{const d=e.data;if(d.c===1){const f=()=>{postMessage(d.id);if(!d.r)delete t[d.id];};t[d.id]=d.r?setInterval(f,d.ms):setTimeout(f,d.ms);}else{clearTimeout(t[d.id]);clearInterval(t[d.id]);delete t[d.id];}};setInterval(()=>postMessage(0),16);';
+      relogio = new Worker(URL.createObjectURL(new Blob([cod], { type: 'text/javascript' })));
+      relogio.onmessage = aoTick;
       return true;
     } catch (e) { relogio = 'falhou'; return false; }
   };
+  const agendar = (rep, fn, ms, args) => {
+    if (typeof fn !== 'function' || !ligar()) return (rep ? nSI : nST)(fn, ms, ...args);
+    const id = ++seqT;
+    timers[id] = { fn, args, rep };
+    relogio.postMessage({ c: 1, id, ms: Math.max(0, Number(ms) || 0), r: rep });
+    return id;
+  };
+  const cancelar = (nativo, id) => {
+    if (timers[id]) { delete timers[id]; relogio.postMessage({ c: 0, id }); } else nativo(id);
+  };
+  window.setTimeout = function (fn, ms, ...args) { return agendar(false, fn, ms, args); };
+  window.setInterval = function (fn, ms, ...args) { return agendar(true, fn, ms, args); };
+  window.clearTimeout = function (id) { cancelar(nCT, id); };
+  window.clearInterval = function (id) { cancelar(nCI, id); };
   window.requestAnimationFrame = function (cb) {
-    if ((!window.__mmMinimized && !document.hidden) || !ligar()) return raf(cb);
-    const id = -(++seq);
-    fila[id] = cb; tem++;
+    if (!escondido() || !ligar()) return raf(cb);
+    const id = -(++seqQ);
+    quadros[id] = cb; temQ++;
     return id;
   };
   window.cancelAnimationFrame = function (id) {
-    if (id < 0) { if (fila[id]) { delete fila[id]; tem--; } } else caf(id);
+    if (id < 0) { if (quadros[id]) { delete quadros[id]; temQ--; } } else caf(id);
   };
+  try { if (navigator.locks) navigator.locks.request('skymer-ativo', () => new Promise(() => {})); } catch (e) {}
+  ligar();
 })();
 
 (async function() {
