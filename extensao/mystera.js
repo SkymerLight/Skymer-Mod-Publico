@@ -15367,11 +15367,18 @@ criarBot({ chave: 'sort', nome: 'Sort Fooders', cmd: '/sort', reparo: false, int
     let dest = chave === 'sem' ? null : sortCfg.pilhas[chave];
     if (!dest) {
       if (chave !== 'sem') bot.avisar(`${sortNomePilha(chave)} sem lugar marcado, larguei do lado`, '#fa5', 30000);
-      dest = sortLadoLivre(e.pegou || myself);
-      if (!dest) { bot.avisar('sem espaço livre do lado para largar', '#f55', 15000); return; }
-      e.descarte[dest.x + ',' + dest.y] = 1;
+      if (!e.lixo) {
+        e.lixo = sortLadoLivre(e.pegou || myself);
+        if (!e.lixo) { bot.avisar('sem espaço livre do lado para largar', '#f55', 15000); return; }
+        e.descarte[e.lixo.x + ',' + e.lixo.y] = 1;
+      }
+      dest = e.lixo;
     }
-    if (!(await xMoveTo(dest.x, dest.y, { timeout: 15000 }))) { bot.avisar(`não consegui chegar em ${dest.x}, ${dest.y}`, '#f55', 15000); return; }
+    if (!(await xMoveTo(dest.x, dest.y, { timeout: 15000 }))) {
+      if (dest === e.lixo) e.lixo = null;
+      bot.avisar(`não consegui chegar em ${dest.x}, ${dest.y}`, '#f55', 15000);
+      return;
+    }
     await xDelay(300);
     await xDoDropSlot(1, 1);
     await xDelay(700);
@@ -15459,7 +15466,7 @@ dsk.sortPainel = skMiniPainel('skymer-sort', 'Sort Fooders', 'filtro', (corpo, e
   const cxVer = el('div', 'p-caixa');
   cxVer.append(el('div', 'p-info', 'O que ele está vendo'), info);
   corpo.append(ligar, linItem, linRaio, cx, cxVer,
-    el('div', 'p-info', 'Slot 1 vazio. Ligue em cima do monte: ele pega o item mais perto (menos os que já estão nas pilhas), veste, lê as runas e leva para a pilha da runa de maior nível. Empate de nível vai na ordem Ancient, Stained, Glowing, Radiant, Humming. Sem runa: larga dois passos ao lado de onde pegou e não pega de novo. Depois volta ao início.'));
+    el('div', 'p-info', 'Slot 1 vazio. Ligue em cima do monte: ele pega o item mais perto (menos os que já estão nas pilhas), veste, lê as runas e leva para a pilha da runa de maior nível. Empate de nível vai na ordem Ancient, Stained, Glowing, Radiant, Humming. Sem runa: escolhe um lugar livre dois passos ao lado do primeiro que pegou e larga todos os sem runa sempre ali, sem pegar de novo. Depois volta ao início.'));
   return () => {
     ligar.atualizar();
     if (!skNoJogo()) { info.textContent = 'Entre no jogo para detectar.'; return; }
