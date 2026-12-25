@@ -275,6 +275,11 @@ const SK = (() => {
     maximizar: '<path d="M6 9l6 6 6-6"/>',
     lixo: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
     teclado: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+    pedra: '<path d="M4 17l2-7 5-4 6 2 3 6-2 4H6z"/><path d="M11 6l1 5 6 1"/>',
+    pedraEscura: '<path d="M4 17l2-7 5-4 6 2 3 6-2 4H6z" fill="currentColor" fill-opacity=".35"/><path d="M11 6l1 5 6 1"/>',
+    arbusto: '<path d="M5 18a4 4 0 0 1 1-7.5A5 5 0 0 1 15 8a4.5 4.5 0 0 1 4 7.5V18z"/><path d="M12 18v3"/>',
+    baga: '<circle cx="9" cy="15" r="3"/><circle cx="15" cy="15" r="3"/><circle cx="12" cy="10" r="3"/><path d="M12 7V4l2-1.5"/>',
+    brilho: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
     estrela: '<path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/>',
   };
   function icone(nome, tam = 16, extra = '') {
@@ -1073,176 +1078,40 @@ dsk.setCmd('/craft', () => {
   }
 });
 
-(function () {
-  let cmPanel = null;
-
-  const CRAFT_TPLS = [
-    { key: 'grass_band',  label: '🌿 Grass Band'   },
-    { key: 'wood_arrow',  label: '🏹 Wood Arrow'   },
-    { key: 'spindle',     label: '🪡 Spindle'       },
-    { key: 'clay_floor',  label: '🟫 Clay Floor'   },
-    { key: 'wood_floor',  label: '🪵 Wood Floor'   },
-    { key: 'stone_floor', label: '🪨 Stone Floor'  },
-    { key: 'stone_road',  label: '🛣️ Stone Road'   },
-    { key: 'gravel_road', label: '🪦 Gravel Road'  },
-  ];
-
-  const cm = {
-    get visible() { return !!cmPanel; },
-    set visible(v) { if (!v && cmPanel) removePanel(); else if (v && !cmPanel) createPanel(); },
-  };
-  dsk.craftManager = cm;
-
-  dsk.on('postLoop', () => {
-    if (!cmPanel) return;
-    const btn = cmPanel.querySelector('[data-cm="playbtn"]');
-    if (!btn) return;
-    const on = !!dsk.craft?.enabled;
-    if (btn._skOn === on) return;
-    btn._skOn = on;
-    btn.textContent       = on ? '⏹ Stop' : '▶ Play';
-    btn.style.background  = on ? '#3a1622' : '#123a33';
-    btn.style.borderColor = on ? '#ff5c7a' : '#2ee6a6';
-    btn.style.color       = on ? '#ff5c7a' : '#2ee6a6';
+const CRAFT_TPLS = [
+  { key: 'grass_band',  nome: 'Grass Band',  icone: 'folha' },
+  { key: 'wood_arrow',  nome: 'Wood Arrow',  icone: 'alvo' },
+  { key: 'spindle',     nome: 'Spindle',     icone: 'novelo' },
+  { key: 'clay_floor',  nome: 'Clay Floor',  icone: 'pa' },
+  { key: 'wood_floor',  nome: 'Wood Floor',  icone: 'tora' },
+  { key: 'stone_floor', nome: 'Stone Floor', icone: 'pedra' },
+  { key: 'stone_road',  nome: 'Stone Road',  icone: 'pegadas' },
+  { key: 'gravel_road', nome: 'Gravel Road', icone: 'pedraEscura' },
+];
+dsk.craftPainel = skMiniPainel('skymer-craftpainel', 'Fabricar', 'martelo', (corpo, el) => {
+  const ligar = skBotaoLigar(el, '/craft', () => !!dsk.craft?.enabled);
+  const cx = el('div', 'p-caixa');
+  cx.append(el('div', 'p-info', 'O que fabricar'));
+  const grade = el('div');
+  grade.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px';
+  const botoes = {};
+  CRAFT_TPLS.forEach(({ key, nome, icone }) => {
+    const b = el('button', 'p-b');
+    b.style.cssText = 'display:flex;align-items:center;gap:8px;justify-content:flex-start;height:36px';
+    b.append(SK.ic(icone, 16), el('span', null, nome));
+    b.onclick = () => { craftConfig.tpl = key; pintar(); };
+    botoes[key] = b;
+    grade.append(b);
   });
-
-  function removePanel() {
-    if (cmPanel) { cmPanel.remove(); cmPanel = null; }
-  }
-
-  function createPanel() {
-    if (cmPanel) { removePanel(); return; }
-
-    cmPanel = document.createElement('div');
-    Object.assign(cmPanel.style, {
-      position: 'fixed', top: '60px', left: '50%',
-      transform: 'translateX(-50%)',
-      width: '240px',
-      background: '#11171d', border: '1px solid #555',
-      borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.7)',
-      zIndex: '99997', fontFamily: '"Segoe UI", Verdana, sans-serif', userSelect: 'none',
-    });
-
-    const header = document.createElement('div');
-    Object.assign(header.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '8px 10px', background: '#1b242d',
-      borderRadius: '10px 10px 0 0', cursor: 'move', borderBottom: '1px solid #2c3a46',
-    });
-    const titleEl = document.createElement('span');
-    titleEl.textContent = '⚒️ Craft Config';
-    Object.assign(titleEl.style, { color: '#01ffe6', fontWeight: 'bold', fontSize: '12px' });
-    const closeBtn = document.createElement('button');
-    closeBtn.textContent = '✕';
-    Object.assign(closeBtn.style, {
-      background: 'none', border: 'none', color: '#aaa',
-      cursor: 'pointer', fontSize: '15px', padding: '0 2px',
-    });
-    closeBtn.onclick = () => removePanel();
-    header.appendChild(titleEl);
-    header.appendChild(closeBtn);
-
-    let dragging = false, ox = 0, oy = 0;
-    header.addEventListener('mousedown', _startDrag);
-    header.addEventListener('touchstart', _startDrag, { passive: false });
-    function _startDrag(e) {
-      if (e.target === closeBtn) return;
-      e.preventDefault();
-      dragging = true;
-      const _xy = _getXY(e);
-      ox = _xy.x - cmPanel.getBoundingClientRect().left;
-      oy = _xy.y - cmPanel.getBoundingClientRect().top;
-      cmPanel.style.transform = 'none';
-    }
-    window.addEventListener('mousemove',  _onDragMove);
-    window.addEventListener('touchmove',  _onDragMove, { passive: false });
-    window.addEventListener('mouseup',  _onDragEnd);
-    window.addEventListener('touchend', _onDragEnd);
-    function _onDragMove(e) { if (!dragging) return; const _xy = _getXY(e); cmPanel.style.left = (_xy.x - ox) + 'px'; cmPanel.style.top = (_xy.y - oy) + 'px'; }
-    function _onDragEnd() { dragging = false; }
-
-    const body = document.createElement('div');
-    Object.assign(body.style, { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '6px' });
-
-    const secLabel = document.createElement('div');
-    secLabel.textContent = '── Selecionar Template ──';
-    Object.assign(secLabel.style, {
-      color: '#777', fontSize: '10px', textAlign: 'center',
-      paddingBottom: '2px',
-    });
-    body.appendChild(secLabel);
-
-    const tplBtns = {};
-    CRAFT_TPLS.forEach(({ key, label }) => {
-      const btn = document.createElement('button');
-      btn.textContent = label;
-
-      function updateTplBtn() {
-        const sel = craftConfig.tpl === key;
-        btn.style.background  = sel ? '#123a33' : '#1b242d';
-        btn.style.borderColor = sel ? '#2ee6a6' : '#2c3a46';
-        btn.style.color       = sel ? '#2ee6a6' : '#ccc';
-        btn.style.fontWeight  = sel ? 'bold'    : 'normal';
-      }
-
-      Object.assign(btn.style, {
-        width: '100%', padding: '7px 8px', borderRadius: '6px',
-        border: '1px solid #2c3a46', background: '#1b242d',
-        color: '#ccc', cursor: 'pointer', fontSize: '11px',
-        textAlign: 'left', transition: 'all .15s',
-      });
-      btn.onmouseenter = () => { if (craftConfig.tpl !== key) btn.style.background = '#26323d'; };
-      btn.onmouseleave = () => updateTplBtn();
-      btn.onclick = () => {
-        craftConfig.tpl = key;
-        Object.values(tplBtns).forEach(b => b.upd());
-      };
-      tplBtns[key] = { el: btn, upd: updateTplBtn };
-      updateTplBtn();
-      body.appendChild(btn);
-    });
-
-    const divider = document.createElement('div');
-    Object.assign(divider.style, {
-      borderTop: '1px solid #333', marginTop: '2px', paddingTop: '6px',
-    });
-    body.appendChild(divider);
-
-    const playBtn = document.createElement('button');
-    playBtn.dataset.cm = 'playbtn';
-
-    function updatePlayBtn() {
-      const on = !!dsk.craft?.enabled;
-      playBtn.textContent       = on ? '⏹ Stop' : '▶ Play';
-      playBtn.style.background  = on ? '#3a1622' : '#123a33';
-      playBtn.style.borderColor = on ? '#ff5c7a' : '#2ee6a6';
-      playBtn.style.color       = on ? '#ff5c7a' : '#2ee6a6';
-    }
-
-    Object.assign(playBtn.style, {
-      width: '100%', padding: '8px 0', borderRadius: '6px',
-      border: '1px solid #2ee6a6', background: '#123a33',
-      color: '#2ee6a6', cursor: 'pointer', fontSize: '12px',
-      fontWeight: 'bold', fontFamily: '"Segoe UI", Verdana, sans-serif', transition: 'background .15s',
-    });
-    playBtn.onclick = () => {
-      dsk.commands['/craft']();
-      setTimeout(updatePlayBtn, 100);
-    };
-    updatePlayBtn();
-    body.appendChild(playBtn);
-
-    cmPanel.appendChild(header);
-    cmPanel.appendChild(body);
-    document.body.appendChild(cmPanel);
-  }
-
-  dsk.setCmd('/craftconfig', () => {
-    cm.visible = !cm.visible;
-  });
-
-  window.cm = cm;
-})();
+  const pintar = () => Object.entries(botoes).forEach(([k, b]) => b.classList.toggle('sel', craftConfig.tpl === k));
+  pintar();
+  cx.append(grade);
+  corpo.append(ligar, cx);
+  return () => { ligar.atualizar(); pintar(); };
+});
+dsk.craftManager = skGerente(dsk.craftPainel, 'skymer-craftpainel');
+window.cm = dsk.craftManager;
+dsk.setCmd('/craftconfig', () => dsk.craftPainel());
 
 dsk.setCmd('/speed', (context) => {
 
@@ -1539,195 +1408,61 @@ dsk.setCmd('/setwebook', (context) => {
 
 dsk.discord.loadConfig();
 
-(function () {
-  let dcmPanel = null;
-
-  const dcmFields = [
-    { label: 'Global',  key: 'globalUrl'  },
-    { label: 'Tribe',   key: 'tribeUrl'   },
-    { label: 'Death',   key: 'deathUrl'   },
-    { label: 'Respawn', key: 'respawnUrl' },
-    { label: 'Who',     key: 'whoUrl'     },
-  ];
-
-  dsk.discordManager = { refresh: () => renderFields() };
-
-  function renderFields() {
-    if (!dcmPanel) return;
-    dcmPanel.querySelectorAll('[data-dcm-val]').forEach(el => {
-      const key = el.dataset.dcmVal;
-      const url = dsk.discord[key] || '';
-      el.textContent = url ? '.../' + url.split('/').slice(-2).join('/').slice(0, 38) : '(vazio)';
-    });
-  }
-
-  function createPanel() {
-    if (dcmPanel) { removePanel(); return; }
-
-    dcmPanel = document.createElement('div');
-    Object.assign(dcmPanel.style, {
-      position: 'fixed', top: '80px', left: '50%',
-      transform: 'translateX(-50%)',
-      width: '400px',
-      background: '#11171d', border: '1px solid #7289DA',
-      borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.7)',
-      zIndex: '99997', fontFamily: '"Segoe UI", Verdana, sans-serif', userSelect: 'none',
-    });
-
-    const header = document.createElement('div');
-    Object.assign(header.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '8px 10px', background: '#1b242d',
-      borderRadius: '10px 10px 0 0', cursor: 'move',
-      borderBottom: '1px solid #7289DA',
-    });
-
-    const title = document.createElement('span');
-    title.textContent = '💬 Discord Webhook Config';
-    Object.assign(title.style, { color: '#7289DA', fontWeight: 'bold', fontSize: '13px' });
-
-    const closeBtn = document.createElement('button');
-    closeBtn.textContent = '✕';
-    Object.assign(closeBtn.style, {
-      background: 'none', border: 'none', color: '#aaa',
-      cursor: 'pointer', fontSize: '15px', padding: '0 2px',
-    });
-    closeBtn.onclick = () => removePanel();
-
-    header.appendChild(title);
-    header.appendChild(closeBtn);
-
-    let dragging = false, ox = 0, oy = 0;
-    header.addEventListener('mousedown',  _startDrag);
-    header.addEventListener('touchstart', _startDrag, { passive: false });
-    function _startDrag(e) {
-      if (e.target === closeBtn) return;
-      e.preventDefault();
-      dragging = true;
-      const _xy = _getXY(e);
-      ox = _xy.x - dcmPanel.getBoundingClientRect().left;
-      oy = _xy.y - dcmPanel.getBoundingClientRect().top;
-      dcmPanel.style.transform = 'none';
-    }
-    window.addEventListener('mousemove',  _onDragMove);
-    window.addEventListener('touchmove',  _onDragMove, { passive: false });
-    window.addEventListener('mouseup',  _onDragEnd);
-    window.addEventListener('touchend', _onDragEnd);
-    function _onDragMove(e) { if (!dragging) return; const _xy = _getXY(e); dcmPanel.style.left = (_xy.x - ox) + 'px'; dcmPanel.style.top = (_xy.y - oy) + 'px'; }
-    function _onDragEnd() { dragging = false; }
-
-    const body = document.createElement('div');
-    Object.assign(body.style, { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '8px' });
-
-    dcmFields.forEach(({ label, key }) => {
-      const row = document.createElement('div');
-      Object.assign(row.style, {
-        background: '#1b242d', borderRadius: '7px',
-        padding: '7px 10px', display: 'flex',
-        alignItems: 'center', justifyContent: 'space-between', gap: '8px',
-      });
-
-      const info = document.createElement('div');
-      Object.assign(info.style, { flex: '1', minWidth: 0 });
-
-      const lbl = document.createElement('div');
-      lbl.textContent = label;
-      Object.assign(lbl.style, { color: '#aaa', fontSize: '10px', marginBottom: '2px' });
-
-      const val = document.createElement('div');
-      val.dataset.dcmVal = key;
-      val.textContent = '(vazio)';
-      Object.assign(val.style, {
-        color: '#fff', fontSize: '9px',
-        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-      });
-
-      info.appendChild(lbl);
-      info.appendChild(val);
-
-      const btnPaste = document.createElement('button');
-      btnPaste.textContent = '📋 Colar';
-      Object.assign(btnPaste.style, {
-        padding: '4px 10px', borderRadius: '6px', border: '1px solid #7289DA',
-        background: '#11171d', color: '#7289DA', cursor: 'pointer',
-        fontSize: '10px', whiteSpace: 'nowrap', flexShrink: '0',
-      });
-      btnPaste.onmouseenter = () => { btnPaste.style.background = '#7289DA'; btnPaste.style.color = '#fff'; };
-      btnPaste.onmouseleave = () => { btnPaste.style.background = '#11171d'; btnPaste.style.color = '#7289DA'; };
-      btnPaste.onclick = async () => {
-        try {
-          const text = await navigator.clipboard.readText();
-          if (text.includes('discord.com/api/webhooks/')) {
-            dsk.discord[key] = text.trim();
-            renderFields();
-            dsk.localMsg(`Discord ${label}: URL atualizada`, '#5f5');
-          } else {
-            dsk.localMsg('URL inválida! Precisa ser um webhook do Discord.', '#f55');
-          }
-        } catch(e) {
-          dsk.localMsg('Erro ao colar. Copie o link primeiro.', '#f55');
-        }
-      };
-
-      row.appendChild(info);
-      row.appendChild(btnPaste);
-      body.appendChild(row);
-    });
-
-    const footer = document.createElement('div');
-    Object.assign(footer.style, {
-      display: 'flex', gap: '8px', padding: '8px 12px',
-      borderTop: '1px solid #333',
-    });
-
-    const btnSave = document.createElement('button');
-    btnSave.textContent = '💾 Salvar Config';
-    Object.assign(btnSave.style, {
-      flex: '1', padding: '7px 0', borderRadius: '7px',
-      border: '1px solid #5f5', background: '#1a2e1a',
-      color: '#5f5', cursor: 'pointer', fontFamily: '"Segoe UI", Verdana, sans-serif', fontSize: '11px',
-    });
-    btnSave.onmouseenter = () => { btnSave.style.background = '#2a4e2a'; };
-    btnSave.onmouseleave = () => { btnSave.style.background = '#1a2e1a'; };
-    btnSave.onclick = () => { dsk.discord.saveConfig(); dsk.localMsg('Discord Config: Salvo!', '#5f5'); };
-
-    const btnClear = document.createElement('button');
-    btnClear.textContent = '🗑 Limpar';
-    Object.assign(btnClear.style, {
-      flex: '1', padding: '7px 0', borderRadius: '7px',
-      border: '1px solid #f55', background: '#2e1a1a',
-      color: '#f55', cursor: 'pointer', fontFamily: '"Segoe UI", Verdana, sans-serif', fontSize: '11px',
-    });
-    btnClear.onmouseenter = () => { btnClear.style.background = '#4e2a2a'; };
-    btnClear.onmouseleave = () => { btnClear.style.background = '#2e1a1a'; };
-    btnClear.onclick = () => {
-      localStorage.removeItem('dsk_discord_config');
-      dsk.localMsg('Discord Config: Limpo! Recarregue o mod.', '#ff0');
+const DISCORD_CAMPOS = [
+  { nome: 'Chat global', key: 'globalUrl' },
+  { nome: 'Chat da tribo', key: 'tribeUrl' },
+  { nome: 'Mortes', key: 'deathUrl' },
+  { nome: 'Renascer', key: 'respawnUrl' },
+  { nome: 'Quem está online', key: 'whoUrl' },
+];
+dsk.discordPainel = skMiniPainel('skymer-discordpainel', 'Avisos no Discord', 'chat', (corpo, el) => {
+  const linOn = el('div', 'p-lin');
+  const bOn = el('button', 'p-b');
+  bOn.onclick = () => { dsk.commands['/discord'](); atualizar(); };
+  linOn.append(el('span', null, 'Enviar avisos'), bOn);
+  const cx = el('div', 'p-caixa');
+  cx.append(el('div', 'p-info', 'Copie o link do webhook no Discord e clique em Colar no canal que quiser.'));
+  const vals = {};
+  DISCORD_CAMPOS.forEach(({ nome, key }) => {
+    const lin = el('div', 'p-lin');
+    const info = el('span');
+    info.style.cssText = 'flex:1;display:flex;flex-direction:column;gap:1px;min-width:0';
+    const n = el('span', null, nome); n.style.color = 'var(--sk-t1)';
+    const v = el('span', 'p-info'); v.style.cssText = 'font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    info.append(n, v);
+    const colar = el('button', 'p-b', 'Colar');
+    colar.onclick = async () => {
+      try {
+        const t = (await navigator.clipboard.readText()).trim();
+        if (/^https:\/\/(discord\.com|discordapp\.com)\/api\/webhooks\//.test(t)) { dsk.discord[key] = t; dsk.localMsg(`Discord: link de ${nome} salvo`, '#9cf'); }
+        else dsk.localMsg('Isso não é um link de webhook do Discord', '#f55');
+      } catch (e) { dsk.localMsg('Não consegui ler a área de transferência. Copie o link de novo.', '#f55'); }
+      atualizar();
     };
-
-    footer.appendChild(btnSave);
-    footer.appendChild(btnClear);
-    dcmPanel.appendChild(header);
-    dcmPanel.appendChild(body);
-    dcmPanel.appendChild(footer);
-    document.body.appendChild(dcmPanel);
-    renderFields();
-  }
-
-  function removePanel() {
-    if (dcmPanel) { dcmPanel.remove(); dcmPanel = null; }
-  }
-
-  dsk.setCmd('/discordconfig', () => {
-    if (dcmPanel) {
-      removePanel();
-      dsk.localMsg('Discord Config: Fechado', '#f55');
-    } else {
-      createPanel();
-      dsk.localMsg('Discord Config: Aberto', '#5f5');
-    }
+    const tirar = el('button', 'p-b'); tirar.innerHTML = SK.icone('x', 14); tirar.title = 'Tirar este link'; tirar.style.padding = '0 8px';
+    tirar.onclick = () => { dsk.discord[key] = ''; atualizar(); };
+    lin.append(info, colar, tirar);
+    vals[key] = v;
+    cx.append(lin);
   });
-})();
+  const bs = el('div', 'p-btns');
+  const salvar = el('button', 'p-b', 'Salvar');
+  salvar.style.flex = '1';
+  salvar.onclick = () => { dsk.discord.saveConfig(); dsk.localMsg('Discord: configuração salva', '#9cf'); };
+  const apagar = el('button', 'p-b', 'Apagar tudo');
+  apagar.style.flex = '1';
+  apagar.onclick = () => { localStorage.removeItem('dsk_discord_config'); DISCORD_CAMPOS.forEach(c => { dsk.discord[c.key] = ''; }); atualizar(); dsk.localMsg('Discord: links apagados', '#fa5'); };
+  bs.append(salvar, apagar);
+  corpo.append(linOn, cx, bs);
+  function atualizar() {
+    const on = !!dsk.discord.enabled;
+    bOn.textContent = on ? 'Ligado' : 'Desligado'; bOn.classList.toggle('sel', on);
+    DISCORD_CAMPOS.forEach(({ key }) => { const u = dsk.discord[key] || ''; vals[key].textContent = u ? '…/' + u.split('/').slice(-2).join('/').slice(0, 30) : 'sem link'; });
+  }
+  return atualizar;
+});
+dsk.discordManager = { refresh: () => {} };
+dsk.setCmd('/discordconfig', () => dsk.discordPainel());
 
 dsk.discord.send = (webhookUrl, username, message) => {
   if (!dsk.discord.enabled) return;
@@ -3513,7 +3248,7 @@ dsk.on('postLoop', () => {
   const level  = skillLevel ?? 0;
   const target = currentLevel > 0 ? ` / ${currentLevel}` : '';
   const pct    = skill_status?.val != null ? Math.floor(skill_status.val) : 0;
-  dsk.skillHud.label.text = `⚔ ${name}: ${level}.${pct}${target}`;
+  dsk.skillHud.label.text = `${name} ${level}.${pct}${target}`;
 });
 
 dsk.setCmd('/skills', () => {
@@ -3522,262 +3257,63 @@ dsk.setCmd('/skills', () => {
   dsk.localMsg(`Skill HUD: ${dsk.skillHud.enabled ? 'Ativado' : 'Desativado'}`, dsk.skillHud.enabled ? '#5f5' : '#f55');
 });
 
-(function () {
-  let acmPanel = null;
-
-  const acm = {
-    get visible() { return !!acmPanel; },
-    set visible(v) { if (!v && acmPanel) removePanel(); else if (v && !acmPanel) createPanel(); },
-    refresh: () => renderValues(),
-    enabled: false,
+dsk.armasPainel = skMiniPainel('skymer-armaspainel', 'Treino de Skill', 'espadas', (corpo, el) => {
+  const passo = (rot, get, opcoes) => {
+    const lin = el('div', 'p-lin');
+    const v = el('span', 'p-val'); v.style.cssText = 'min-width:30px;text-align:center';
+    lin.append(el('span', null, rot));
+    opcoes.forEach(([txt, fn], i) => {
+      const b = el('button', 'p-b', txt); b.style.padding = '0 9px';
+      b.onclick = () => { fn(); atualizar(); };
+      if (i === Math.floor(opcoes.length / 2)) lin.append(v);
+      lin.append(b);
+    });
+    return { lin, v, get };
   };
-  dsk.armasManager = acm;
-
-  function renderValues() {
-    if (!acmPanel) return;
-    const elLvl   = acmPanel.querySelector('[data-acm="level"]');
-    const elSlot  = acmPanel.querySelector('[data-acm="slot"]');
-    const elSkill = acmPanel.querySelector('[data-acm="skill"]');
-    const elCurSk = acmPanel.querySelector('[data-acm="curskill"]');
-    const elCurLv = acmPanel.querySelector('[data-acm="curlvl"]');
-    { const v = `atual: ${window.currentLevel ?? 0}`; if (elLvl && elLvl._skV !== v) { elLvl._skV = v; elLvl.textContent = v; } }
-    { const v = `atual: ${window.slotAtual ?? 1}`; if (elSlot && elSlot._skV !== v) { elSlot._skV = v; elSlot.textContent = v; } }
-    { const v = `atual: ${window.skillName || 'none'}`; if (elSkill && elSkill._skV !== v) { elSkill._skV = v; elSkill.textContent = v; } }
-    { const v = `skill: ${window.skillName || 'none'}`; if (elCurSk && elCurSk._skV !== v) { elCurSk._skV = v; elCurSk.textContent = v; } }
-    { const v = `nivel: ${window.skillLevel ?? 0}`; if (elCurLv && elCurLv._skV !== v) { elCurLv._skV = v; elCurLv.textContent = v; } }
+  const nivel = passo('Treinar até o nível', () => window.currentLevel ?? 0, [
+    ['−10', () => { window.currentLevel = Math.max(0, (window.currentLevel ?? 0) - 10); }],
+    ['−', () => { if ((window.currentLevel ?? 0) > 0) window.currentLevel--; }],
+    ['+', () => { window.currentLevel = (window.currentLevel ?? 0) + 1; }],
+    ['+10', () => { window.currentLevel = Math.min(100, (window.currentLevel ?? 0) + 10); }],
+  ]);
+  const slot = passo('Começar pelo slot', () => window.slotAtual ?? 1, [
+    ['−', () => { if ((window.slotAtual ?? 2) > 2) window.slotAtual--; }],
+    ['+', () => { window.slotAtual = (window.slotAtual ?? 1) + 1; }],
+  ]);
+  const cxSkill = el('div', 'p-caixa');
+  const bRep = el('button', 'p-b', 'Repairing');
+  bRep.onclick = () => { window.skillName = 'repairing'; atualizar(); };
+  const linSk = el('div', 'p-lin');
+  linSk.append(el('span', null, 'Skill treinada'), bRep);
+  const grade = el('div');
+  grade.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px 14px';
+  const vSk = el('span', 'p-val'), vNv = el('span', 'p-val');
+  [['Skill agora', vSk], ['Nível agora', vNv]].forEach(([r, v]) => { const w = el('div'); w.style.cssText = 'display:flex;flex-direction:column;gap:2px'; const l = el('span', 'p-info', r); l.style.fontSize = '11px'; w.append(l, v); grade.append(w); });
+  cxSkill.append(linSk, grade);
+  const cxOp = el('div', 'p-caixa');
+  const opcao = (rot, get, set) => {
+    const lin = el('div', 'p-lin');
+    const b = el('button', 'p-b');
+    b.onclick = () => { set(!get()); atualizar(); };
+    lin.append(el('span', null, rot), b);
+    cxOp.append(lin);
+    return () => { const on = !!get(); b.textContent = on ? 'Ligado' : 'Desligado'; b.classList.toggle('sel', on); };
+  };
+  const pAgua = opcao('Ignorar água no farm', () => dsk.farm?.skipWater, v => { dsk.farm.skipWater = v; });
+  const pHud = opcao('Mostrar skill na tela', () => dsk.skillHud?.enabled, v => { dsk.skillHud.enabled = v; dsk.skillHud.label.visible = v; });
+  corpo.append(nivel.lin, slot.lin, cxSkill, cxOp);
+  function atualizar() {
+    nivel.v.textContent = String(nivel.get());
+    slot.v.textContent = String(slot.get());
+    bRep.classList.toggle('sel', window.skillName === 'repairing');
+    vSk.textContent = window.skillName || 'nenhuma';
+    vNv.textContent = String(window.skillLevel ?? 0);
+    pAgua(); pHud();
   }
-
-  dsk.on('postLoop', () => { if (acmPanel) renderValues(); });
-
-  function createPanel() {
-    if (acmPanel) { removePanel(); return; }
-
-    acmPanel = document.createElement('div');
-    Object.assign(acmPanel.style, {
-      position: 'fixed', top: '80px', left: '50%',
-      transform: 'translateX(-50%)',
-      width: '280px',
-      background: '#11171d', border: '1px solid #555',
-      borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.7)',
-      zIndex: '99997', fontFamily: '"Segoe UI", Verdana, sans-serif', userSelect: 'none',
-    });
-
-    const header = document.createElement('div');
-    Object.assign(header.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '8px 10px', background: '#1b242d',
-      borderRadius: '10px 10px 0 0', cursor: 'move', borderBottom: '1px solid #2c3a46',
-    });
-    const title = document.createElement('span');
-    title.textContent = '⚔️ Armas Bot Config';
-    Object.assign(title.style, { color: '#01ffe6', fontWeight: 'bold', fontSize: '13px' });
-    const closeBtn = document.createElement('button');
-    closeBtn.textContent = '✕';
-    Object.assign(closeBtn.style, {
-      background: 'none', border: 'none', color: '#aaa',
-      cursor: 'pointer', fontSize: '15px', padding: '0 2px',
-    });
-    closeBtn.onclick = () => removePanel();
-    header.appendChild(title); header.appendChild(closeBtn);
-
-    let dragging = false, ox = 0, oy = 0;
-    header.addEventListener('mousedown', _startDrag);
-    header.addEventListener('touchstart', _startDrag, { passive: false });
-    function _startDrag(e) {
-      if (e.target === closeBtn) return;
-      e.preventDefault();
-      dragging = true;
-      const _xy = _getXY(e);
-      ox = _xy.x - acmPanel.getBoundingClientRect().left;
-      oy = _xy.y - acmPanel.getBoundingClientRect().top;
-      acmPanel.style.transform = 'none';
-    }
-    window.addEventListener('mousemove',  _onDragMove);
-    window.addEventListener('touchmove',  _onDragMove, { passive: false });
-    window.addEventListener('mouseup',  _onDragEnd);
-    window.addEventListener('touchend', _onDragEnd);
-    function _onDragMove(e) { if (!dragging) return; const _xy = _getXY(e); acmPanel.style.left = (_xy.x - ox) + 'px'; acmPanel.style.top = (_xy.y - oy) + 'px'; }
-    function _onDragEnd() { dragging = false; }
-
-    const body = document.createElement('div');
-    Object.assign(body.style, { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '8px' });
-
-    function makeRow(labelTxt, dataKey, makeControls) {
-      const row = document.createElement('div');
-      Object.assign(row.style, {
-        background: '#1b242d', borderRadius: '7px',
-        padding: '7px 10px', display: 'flex',
-        alignItems: 'center', justifyContent: 'space-between', gap: '6px',
-      });
-      const info = document.createElement('div');
-      const lbl = document.createElement('div');
-      lbl.textContent = labelTxt;
-      Object.assign(lbl.style, { color: '#aaa', fontSize: '10px', marginBottom: '2px' });
-      const val = document.createElement('div');
-      val.dataset.acm = dataKey;
-      val.textContent = '-';
-      Object.assign(val.style, { color: '#01ffe6', fontSize: '11px', fontWeight: 'bold' });
-      info.appendChild(lbl); info.appendChild(val);
-      row.appendChild(info);
-      if (makeControls) row.appendChild(makeControls());
-      return row;
-    }
-
-    function makeBtn(txt, onclick) {
-      const b = document.createElement('button');
-      b.textContent = txt;
-      Object.assign(b.style, {
-        padding: '3px 8px', borderRadius: '5px', border: '1px solid #555',
-        background: '#0f151b', color: '#fff', cursor: 'pointer', fontSize: '11px',
-      });
-      b.onmouseenter = () => b.style.background = '#26323d';
-      b.onmouseleave = () => b.style.background = '#0f151b';
-      b.onclick = onclick;
-      return b;
-    }
-
-    body.appendChild(makeRow('Nivel alvo', 'level', () => {
-      const wrap = document.createElement('div');
-      Object.assign(wrap.style, { display: 'flex', gap: '3px' });
-      wrap.appendChild(makeBtn('-10', () => { window.currentLevel = Math.max(0, (window.currentLevel ?? 0) - 10); renderValues(); }));
-      wrap.appendChild(makeBtn('-',   () => { if ((window.currentLevel ?? 0) > 0) window.currentLevel--; renderValues(); }));
-      wrap.appendChild(makeBtn('+',   () => { window.currentLevel = (window.currentLevel ?? 0) + 1; renderValues(); }));
-      wrap.appendChild(makeBtn('+10', () => { window.currentLevel = Math.min(100, (window.currentLevel ?? 0) + 10); renderValues(); }));
-      return wrap;
-    }));
-
-    body.appendChild(makeRow('Slot inicial', 'slot', () => {
-      const wrap = document.createElement('div');
-      Object.assign(wrap.style, { display: 'flex', gap: '3px' });
-      wrap.appendChild(makeBtn('-', () => { if ((window.slotAtual ?? 2) > 2) window.slotAtual--; renderValues(); }));
-      wrap.appendChild(makeBtn('+', () => { window.slotAtual = (window.slotAtual ?? 1) + 1; renderValues(); }));
-      return wrap;
-    }));
-
-    const skills = ['repairing'];
-    let skillIdx = 0;
-    body.appendChild(makeRow('Skill name', 'skill', () => {
-      const btn = makeBtn(skills[0], () => {
-        skillIdx = (skillIdx + 1) % skills.length;
-        window.skillName = skills[skillIdx];
-        btn.textContent = window.skillName;
-        renderValues();
-      });
-      return btn;
-    }));
-
-    const statusBox = document.createElement('div');
-    Object.assign(statusBox.style, {
-      background: '#0b1015', borderRadius: '7px',
-      padding: '7px 10px', display: 'flex', gap: '16px',
-    });
-    [['curskill', 'Skill atual'], ['curlvl', 'Nível atual']].forEach(([key, lbl]) => {
-      const col = document.createElement('div');
-      const l = document.createElement('div');
-      l.textContent = lbl;
-      Object.assign(l.style, { color: '#aaa', fontSize: '9px', marginBottom: '2px' });
-      const v = document.createElement('div');
-      v.dataset.acm = key;
-      v.textContent = '-';
-      Object.assign(v.style, { color: '#fff', fontSize: '11px' });
-      col.appendChild(l); col.appendChild(v);
-      statusBox.appendChild(col);
-    });
-    body.appendChild(statusBox);
-
-    const skipRow = document.createElement('div');
-    Object.assign(skipRow.style, {
-      background: '#1b242d', borderRadius: '7px',
-      padding: '7px 10px', display: 'flex',
-      alignItems: 'center', justifyContent: 'space-between',
-    });
-    const skipLbl = document.createElement('span');
-    skipLbl.textContent = 'Ignorar Água';
-    Object.assign(skipLbl.style, { color: '#ddd', fontSize: '11px' });
-
-    const skipBtn = document.createElement('button');
-    function updateSkipBtn() {
-      const on = !!dsk.farm?.skipWater;
-      skipBtn.textContent = on ? '✅ ON' : '❌ OFF';
-      skipBtn.style.borderColor = on ? '#5f5' : '#f55';
-      skipBtn.style.color       = on ? '#5f5' : '#f55';
-    }
-    Object.assign(skipBtn.style, {
-      padding: '3px 12px', borderRadius: '5px', border: '1px solid #f55',
-      background: '#0f151b', color: '#f55', cursor: 'pointer', fontSize: '11px',
-    });
-    skipBtn.onclick = () => {
-      dsk.farm.skipWater = !dsk.farm.skipWater;
-      updateSkipBtn();
-      dsk.localMsg(`Farm skipWater: ${dsk.farm.skipWater ? 'ON' : 'OFF'}`, dsk.farm.skipWater ? '#5f5' : '#f55');
-    };
-    updateSkipBtn();
-    skipRow.appendChild(skipLbl); skipRow.appendChild(skipBtn);
-    body.appendChild(skipRow);
-
-	const skillRow = document.createElement('div');
-	Object.assign(skillRow.style, {
-	  background: '#1b242d', borderRadius: '7px',
-	  padding: '7px 10px', display: 'flex',
-	  alignItems: 'center', justifyContent: 'space-between',
-	});
-
-	const skillLbl = document.createElement('span');
-	skillLbl.textContent = 'Skill HUD';
-	Object.assign(skillLbl.style, { color: '#ddd', fontSize: '11px' });
-
-	const skillBtn = document.createElement('button');
-
-	function updateSkillBtn() {
-	  const on = !!dsk.skillHud?.enabled;
-	  skillBtn.textContent = on ? '👁️ Esconder' : '👁️ Mostrar';
-	  skillBtn.style.borderColor = on ? '#5f5' : '#f55';
-	  skillBtn.style.color       = on ? '#5f5' : '#f55';
-	}
-
-	Object.assign(skillBtn.style, {
-	  padding: '3px 12px', borderRadius: '5px', border: '1px solid #f55',
-	  background: '#0f151b', color: '#f55', cursor: 'pointer', fontSize: '11px',
-	});
-
-	skillBtn.onclick = () => {
-
-	  dsk.skillHud.enabled = !dsk.skillHud.enabled;
-	  dsk.skillHud.label.visible = dsk.skillHud.enabled;
-
-	  updateSkillBtn();
-
-	  dsk.localMsg(
-		`Skill HUD: ${dsk.skillHud.enabled ? 'Ativado' : 'Desativado'}`,
-		dsk.skillHud.enabled ? '#5f5' : '#f55'
-	  );
-	};
-
-	updateSkillBtn();
-	skillRow.appendChild(skillLbl);
-	skillRow.appendChild(skillBtn);
-	body.appendChild(skillRow);
-
-    acmPanel.appendChild(header);
-    acmPanel.appendChild(body);
-    document.body.appendChild(acmPanel);
-    renderValues();
-  }
-
-  function removePanel() {
-    if (acmPanel) { acmPanel.remove(); acmPanel = null; }
-  }
-
-  dsk.setCmd('/skillconfig', () => {
-    if (acmPanel) {
-      removePanel();
-      dsk.localMsg('Skill Config: Fechado', '#f55');
-    } else {
-      createPanel();
-      dsk.localMsg('Skill Config: Aberto', '#5f5');
-    }
-  });
-})();
+  return atualizar;
+});
+dsk.armasManager = Object.assign(skGerente(dsk.armasPainel, 'skymer-armaspainel'), { refresh: () => {}, enabled: false });
+dsk.setCmd('/skillconfig', () => dsk.armasPainel());
 
 function xGetWallByPos(x, y) {
   for (let i in objects.items) {
@@ -4548,7 +4084,7 @@ dsk.topHud = {
   _interval:  null,
 };
 
-dsk.topHud.label = jv.text('🏆 Top Skill: ---', {
+dsk.topHud.label = jv.text('Skill mais alta: –', {
   font:            '13px Segoe UI',
   fill:            0x01ffe6,
   stroke:          0x000000,
@@ -4606,7 +4142,7 @@ dsk.topHud.fetch = () => {
 
 dsk.on('postLoop', () => {
   if (!dsk.topHud.enabled) return;
-  dsk.topHud.label.text = `🏆 Top Skill: ${dsk.topHud._topSkill}`;
+  dsk.topHud.label.text = `Skill mais alta: ${dsk.topHud._topSkill}`;
 });
 
 dsk.setCmd('/top', () => {
@@ -5013,7 +4549,7 @@ var SKYMER_VERSAO = '1.26';
       try { (STOP[label] || it.toggle)(); } catch (_) {}
       try { xStopMove(); } catch (_) {}
       const p = pctDe(sk);
-      dsk.localMsg(`🎯 Meta atingida: ${sk} nível ${nivelDe(sk)}${m.pct > 0 && p !== undefined ? ` (${Math.floor(p)}%)` : ''}. ${label} desligado.`, '#01ffe6');
+      dsk.localMsg(`Meta atingida: ${sk} nível ${nivelDe(sk)}${m.pct > 0 && p !== undefined ? ` (${Math.floor(p)}%)` : ''}. ${label} desligado.`, '#01ffe6');
       if (m.deslogar) setTimeout(() => { try { xDoLogOff('meta atingida'); } catch (_) {} }, 1500);
     }
   }, 1500);
@@ -5077,6 +4613,8 @@ var SKYMER_VERSAO = '1.26';
     'Reparo automático': 'chave', 'Deslogar': 'sair', 'Death Tracker': 'caveira', 'Loot Tracker': 'gema', 'Buy (use /buy N)': 'carrinho',
   };
   const nomeLimpo = l => l.replace(/^[^A-Za-z0-9%À-ú]+/, '').trim();
+  const NOME_EXIBIR = { 'Craft Config': 'Fabricar', 'Skills Config': 'Treino de Skill', 'Top Skill Calc': 'Ranking de Skills', 'Quest Painel': 'Missões', 'Quest Hud': 'Missão na tela', 'Mine Hub': 'Mineração', 'Color Picker': 'Cor do nome', 'Discord Config': 'Avisos no Discord', 'Death Tracker': 'Onde morri', 'Loot Tracker': 'Itens juntados', 'Recursos Bot': 'Coleta de Recursos' };
+  const nomeTela = l => { const n = nomeLimpo(l); return NOME_EXIBIR[n] || n; };
   const CSS = `
 #skymer-hub{position:fixed;z-index:99999;width:316px;height:520px;min-width:260px;min-height:300px;max-height:94vh;display:flex;flex-direction:column;background:var(--sk-panel);border:1px solid var(--sk-borda);border-radius:var(--sk-r4);box-shadow:var(--sk-sombra),inset 0 1px 0 rgba(255,255,255,.03);font:13px var(--sk-fonte);color:var(--sk-t1);resize:both;overflow:hidden;user-select:none;animation:sk-entra 160ms ease-out}
 #skymer-hub *{box-sizing:border-box;font-family:var(--sk-fonte)}
@@ -5623,8 +5161,8 @@ var SKYMER_VERSAO = '1.26';
       const nome = nomeLimpo(it.label);
       const ri = el('span', 'sk-ri');
       ri.innerHTML = SK.icone(ICONE_ITEM[nome] || 'dot', 16);
-      row.append(ri, el('span', 'sk-nome', nome));
-      row.title = nome;
+      row.append(ri, el('span', 'sk-nome', nomeTela(it.label)));
+      row.title = nomeTela(it.label);
       const acoes = el('span', 'sk-acoes');
       if (GUIAS[it.label]) {
         const aj = el('span', 'sk-ajuda');
@@ -5659,7 +5197,7 @@ var SKYMER_VERSAO = '1.26';
       ed.onclick = e => e.stopPropagation();
       isolarTeclado(ed);
       const tit = el('div', 'tit');
-      tit.append(SK.ic('alvo', 15), el('span', null, 'Meta de ' + nomeLimpo(it.label)));
+      tit.append(SK.ic('alvo', 15), el('span', null, 'Meta de ' + nomeTela(it.label)));
       ed.append(tit);
       const inNivel = el('input'); inNivel.type = 'number'; inNivel.min = '1'; inNivel.max = '200';
       inNivel.value = m.nivel || ''; inNivel.placeholder = 'ex: 50';
@@ -5680,7 +5218,7 @@ var SKYMER_VERSAO = '1.26';
       const salvar = el('button', 'sk-btn pri', 'Salvar');
       limpar.onclick = () => {
         delete metas[it.label]; salvarMetas(); editando = null; render();
-        dsk.localMsg(`🎯 Meta de ${it.label} removida`, '#8fa3b3');
+        dsk.localMsg(`Meta de ${it.label} removida`, '#8fa3b3');
       };
       salvar.onclick = () => {
         const nivel = parseInt(inNivel.value, 10);
@@ -5688,7 +5226,7 @@ var SKYMER_VERSAO = '1.26';
         const pct = Math.max(0, Math.min(100, parseFloat(inPct.value) || 0));
         metas[it.label] = { nivel, pct, skill: inSkill.value.trim().toLowerCase(), deslogar: chk.checked, auto: m.auto };
         salvarMetas(); editando = null; render();
-        dsk.localMsg(`🎯 Meta: ${it.label} até nível ${nivel}${pct ? ` e ${pct}% da barra` : ''}${chk.checked ? ', depois desloga' : ''}`, '#01ffe6');
+        dsk.localMsg(`Meta: ${it.label} até nível ${nivel}${pct ? ` e ${pct}% da barra` : ''}${chk.checked ? ', depois desloga' : ''}`, '#01ffe6');
       };
       acoes.append(limpar, salvar);
       ed.append(el('span', null, 'Nível'), inNivel, el('span', null, '% da barra'), inPct, el('span', null, 'Skill'), inSkill, dl, chkLbl, infoEditor.div, acoes);
@@ -5800,6 +5338,79 @@ var SKYMER_VERSAO = '1.26';
 
 })();
 
+function skPainelCaca(c) {
+  return skMiniPainel(c.id, c.titulo, c.icone, (corpo, el) => {
+    const ligar = skBotaoLigar(el, c.cmd, c.ligado);
+    const cx = el('div', 'p-caixa');
+    const grade = el('div');
+    grade.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px 14px';
+    const vals = {};
+    c.campos.forEach(([k, rot]) => {
+      const w = el('div');
+      w.style.cssText = 'display:flex;flex-direction:column;gap:2px;min-width:0';
+      const r = el('span', 'p-info', rot); r.style.fontSize = '11px';
+      const v = el('span', 'p-val', '–'); v.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+      w.append(r, v); vals[k] = v; grade.append(w);
+    });
+    cx.append(grade);
+    const partes = [ligar, cx];
+    let vVoltas = null;
+    if (c.voltas) {
+      const lin = el('div', 'p-lin');
+      vVoltas = el('span', 'p-val');
+      vVoltas.style.cssText = 'min-width:22px;text-align:center';
+      const menos = el('button', 'p-b', '−'), mais = el('button', 'p-b', '+');
+      menos.onclick = () => { c.voltas.set(Math.max(1, c.voltas.get() - 1)); atualizar(); };
+      mais.onclick = () => { c.voltas.set(c.voltas.get() + 1); atualizar(); };
+      lin.append(el('span', null, 'Voltas até consertar'), menos, vVoltas, mais);
+      partes.push(lin);
+    }
+    if (c.extra) partes.push(c.extra(el));
+    if (c.acoes) {
+      const bs = el('div', 'p-btns');
+      c.acoes.forEach(([txt, fn, dica]) => { const b = el('button', 'p-b', txt); b.style.flex = '1'; if (dica) b.title = dica; b.onclick = () => { fn(); atualizar(); }; bs.append(b); });
+      partes.push(bs);
+    }
+    corpo.append(...partes);
+    function atualizar() {
+      ligar.atualizar();
+      const d = c.dados();
+      for (const k in vals) { const t = String(d[k] ?? '–'); if (vals[k].textContent !== t) vals[k].textContent = t; }
+      if (vVoltas) vVoltas.textContent = String(c.voltas.get());
+    }
+    return atualizar;
+  });
+}
+function skGerente(abrir, id) {
+  return {
+    get visible() { return !!document.getElementById(id); },
+    set visible(v) { if (!!v !== !!document.getElementById(id)) abrir(); },
+  };
+}
+function skCacaTempo(st) {
+  if (!st) return '0m';
+  const ms = st.timerRunning ? st.totalTime + (Date.now() - st.timerStart) : (st.totalTime || 0);
+  const t = Math.floor(ms / 1000), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sg = t % 60;
+  return `${h ? h + 'h ' : ''}${m}m ${sg}s`;
+}
+function skCacaDados(st, wp, maxWp, repT, repV, consertando, ligado) {
+  const mph = st?.mystPerHour ?? 0;
+  return {
+    estado: ligado ? 'Caçando' : 'Parado',
+    rota: `${wp ?? 0} de ${maxWp}`,
+    voltas: `${repT ?? 0} de ${repV}`,
+    ferramenta: consertando ? 'Consertando' : 'Em ordem',
+    vida: `${hp_status?.val?.toFixed(0) ?? '–'}%`,
+    fome: `${hunger_status?.val?.toFixed(0) ?? '–'}%`,
+    alvo: xTemp[13]?.name ?? 'nenhum',
+    consertos: st?.repairoTotal ?? 0,
+    myst: `+${st?.totalMyst ?? 0}`,
+    mph: mph >= 1000 ? `${(mph / 1000).toFixed(1)}M` : `${mph}k`,
+    tempo: skCacaTempo(st),
+    kills: st?.kills ?? 0,
+  };
+}
+const SK_CACA_CAMPOS = [['estado', 'Estado'], ['alvo', 'Alvo'], ['rota', 'Ponto da rota'], ['voltas', 'Voltas'], ['ferramenta', 'Ferramenta'], ['consertos', 'Consertos'], ['vida', 'Vida'], ['fome', 'Fome'], ['myst', 'Myst ganho'], ['mph', 'Myst por hora'], ['tempo', 'Tempo']];
 function skMiniPainel(id, titulo, icone, montar) {
   let painel = null, timer = null, soltarEventos = null;
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
@@ -6545,7 +6156,7 @@ async function xWCave() {
             xNeedsRep = false;
             RepTimer  = 0;
             wcStat.repairoTotal++;
-            dsk.localMsg(`WCave: reparo ${wcStat.repairoTotal} completo ✅`, '#5f5');
+            dsk.localMsg(`WCave: reparo ${wcStat.repairoTotal} completo`, '#5f5');
           }
         } else {
           xDoKeyDown(6);
@@ -6699,210 +6310,29 @@ window.wcStat = window.wcStat ?? {
   repairoTotal: 0,
 };
 
-(function () {
-  let wcmPanel = null;
-
-  const wcm = {
-    get visible() { return !!wcmPanel; },
-    set visible(v) { if (!v && wcmPanel) removePanel(); else if (v && !wcmPanel) createPanel(); },
-  };
-  dsk.wcaveManager = wcm;
-
-  dsk.on('postLoop', () => {
-    if (!wcmPanel) return;
-    const q = k => wcmPanel.querySelector(`[data-wcm="${k}"]`);
-    const set = (k, v) => { const el = q(k); if (el && el._skV !== v) { el._skV = v; el.textContent = v; } };
-    const wp = xTemp[70] ?? 0, maxWp = xTemp[71] ?? 19;
-    set('status', dsk.wcave?.enabled ? '🟢 Ativo' : '🔴 Pausado');
-    set('wp',     `WP: ${wp} / ${maxWp}`);
-    set('rep',    `Voltas: ${window.RepTimer ?? 0} / ${window.wcaveRepVoltas ?? 1}`);
-    set('needs',  window.xNeedsRep ? '🔧 Reparando...' : '✅ OK');
-    set('hp',     `HP: ${hp_status?.val?.toFixed(1) ?? '-'}%`);
-    set('hunger', `Fome: ${hunger_status?.val?.toFixed(1) ?? '-'}%`);
-    set('mob',    `Mob: ${xTemp[13]?.name ?? 'nenhum'}`);
-    set('repairs',`Reparos: ${window.wcStat?.repairoTotal ?? 0}`);
-    set('myst',   `Myst: +${window.wcStat?.totalMyst ?? 0}`);
-    const mph = window.wcStat?.mystPerHour ?? 0;
-
-    set('mph', mph >= 1000 ? `Myst/h: ${(mph/1000).toFixed(1)}M` : `Myst/h: ${mph}k`);
-    if (window.wcStat?.timerRunning) {
-      const elapsed = Math.floor((window.wcStat.totalTime + (Date.now() - window.wcStat.timerStart)) / 1000);
-      const h = Math.floor(elapsed/3600), m = Math.floor((elapsed%3600)/60), s = elapsed%60;
-      set('time', `Tempo: ${h>0?h+'h ':''}${m}m ${s}s`);
-    }
-  });
-
-  function createPanel() {
-    if (wcmPanel) { removePanel(); return; }
-
-    wcmPanel = document.createElement('div');
-    Object.assign(wcmPanel.style, {
-      position: 'fixed', top: '80px', left: '50%',
-      transform: 'translateX(-50%)',
-      width: '270px',
-      background: '#11171d', border: '1px solid #555',
-      borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.7)',
-      zIndex: '99997', fontFamily: '"Segoe UI", Verdana, sans-serif', userSelect: 'none',
-    });
-
-    const header = document.createElement('div');
-    Object.assign(header.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '8px 10px', background: '#1b242d',
-      borderRadius: '10px 10px 0 0', cursor: 'move', borderBottom: '1px solid #2c3a46',
-    });
-    const title = document.createElement('span');
-    title.textContent = '🦊 WCave Config';
-    Object.assign(title.style, { color: '#01ffe6', fontWeight: 'bold', fontSize: '13px' });
-    const closeBtn = document.createElement('button');
-    closeBtn.textContent = '✕';
-    Object.assign(closeBtn.style, {
-      background: 'none', border: 'none', color: '#aaa',
-      cursor: 'pointer', fontSize: '15px', padding: '0 2px',
-    });
-    closeBtn.onclick = () => removePanel();
-    header.appendChild(title); header.appendChild(closeBtn);
-
-    let dragging = false, ox = 0, oy = 0;
-    header.addEventListener('mousedown', _startDrag);
-    header.addEventListener('touchstart', _startDrag, { passive: false });
-    function _startDrag(e) {
-      if (e.target === closeBtn) return;
-      e.preventDefault();
-      dragging = true;
-      const _xy = _getXY(e);
-      ox = _xy.x - wcmPanel.getBoundingClientRect().left;
-      oy = _xy.y - wcmPanel.getBoundingClientRect().top;
-      wcmPanel.style.transform = 'none';
-    }
-    window.addEventListener('mousemove',  _onDragMove);
-    window.addEventListener('touchmove',  _onDragMove, { passive: false });
-    window.addEventListener('mouseup',  _onDragEnd);
-    window.addEventListener('touchend', _onDragEnd);
-    function _onDragMove(e) { if (!dragging) return; const _xy = _getXY(e); wcmPanel.style.left = (_xy.x - ox) + 'px'; wcmPanel.style.top = (_xy.y - oy) + 'px'; }
-    function _onDragEnd() { dragging = false; }
-
-    const body = document.createElement('div');
-    Object.assign(body.style, { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '6px' });
-
-    const statusKeys = [
-      ['status', '🔴 Pausado'],
-      ['wp',     'WP: 0 / 19'],
-      ['rep',    'Voltas: 0 / 3'],
-      ['needs',  '✅ OK'],
-      ['hp',     'HP: -'],
-      ['hunger', 'Fome: -'],
-      ['mob',    'Mob: -'],
-      ['repairs','Reparos: 0'],
-      ['myst',   'Myst: +0'],
-      ['mph',    'Myst/h: 0k'],
-      ['time',   'Tempo: 0m 0s'],
-    ];
-
-    const statusBox = document.createElement('div');
-    Object.assign(statusBox.style, {
-      background: '#0b1015', borderRadius: '7px', padding: '8px 10px',
-      display: 'flex', flexDirection: 'column', gap: '3px',
-    });
-    statusKeys.forEach(([key, initial]) => {
-      const el = document.createElement('div');
-      el.dataset.wcm = key;
-      el.textContent = initial;
-      Object.assign(el.style, { color: '#ddd', fontSize: '11px' });
-      statusBox.appendChild(el);
-    });
-    body.appendChild(statusBox);
-
-    const voltasRow = document.createElement('div');
-    Object.assign(voltasRow.style, {
-      background: '#1b242d', borderRadius: '7px', padding: '7px 10px',
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-    });
-    const voltasLbl = document.createElement('div');
-    const voltasTitle = document.createElement('div');
-    voltasTitle.textContent = 'Voltas p/ reparar';
-    Object.assign(voltasTitle.style, { color: '#aaa', fontSize: '10px', marginBottom: '2px' });
-    const voltasVal = document.createElement('div');
-    voltasVal.dataset.wcm = 'voltas';
-    voltasVal.textContent = `Voltas p/ reparar: ${window.wcaveRepVoltas ?? 1}`;
-    Object.assign(voltasVal.style, { color: '#01ffe6', fontSize: '11px' });
-    voltasLbl.appendChild(voltasTitle); voltasLbl.appendChild(voltasVal);
-
-    const voltasBtns = document.createElement('div');
-    Object.assign(voltasBtns.style, { display: 'flex', gap: '4px' });
-    function makeBtn(txt, fn) {
-      const b = document.createElement('button');
-      b.textContent = txt;
-      Object.assign(b.style, {
-        padding: '3px 10px', borderRadius: '5px', border: '1px solid #555',
-        background: '#0f151b', color: '#fff', cursor: 'pointer', fontSize: '12px',
-      });
-      b.onmouseenter = () => b.style.background = '#26323d';
-      b.onmouseleave = () => b.style.background = '#0f151b';
-      b.onclick = fn;
-      return b;
-    }
-    voltasBtns.appendChild(makeBtn('-', () => { if ((window.wcaveRepVoltas ?? 1) > 1) window.wcaveRepVoltas--; }));
-    voltasBtns.appendChild(makeBtn('+', () => { window.wcaveRepVoltas = (window.wcaveRepVoltas ?? 1) + 1; }));
-    voltasRow.appendChild(voltasLbl); voltasRow.appendChild(voltasBtns);
-    body.appendChild(voltasRow);
-
-    const actRow = document.createElement('div');
-    Object.assign(actRow.style, { display: 'flex', gap: '6px' });
-
-    function makeActionBtn(txt, color, fn) {
-      const b = document.createElement('button');
-      b.textContent = txt;
-      Object.assign(b.style, {
-        flex: '1', padding: '7px 0', borderRadius: '7px',
-        border: `1px solid ${color}`, background: '#0f151b',
-        color: color, cursor: 'pointer', fontFamily: '"Segoe UI", Verdana, sans-serif', fontSize: '10px',
-      });
-      b.onmouseenter = () => b.style.background = '#1b242d';
-      b.onmouseleave = () => b.style.background = '#0f151b';
-      b.onclick = fn;
-      return b;
-    }
-
-    actRow.appendChild(makeActionBtn('↺ Reset Stats', '#ff0', () => {
-      window.wcStat = { startMyst: jv.upgrade_number??0, totalMyst:0, mystPerHour:0,
-                         timerStart: Date.now(), totalTime:0, timerRunning: !!dsk.wcave?.enabled,
-                         repairoTotal:0 };
+dsk.wcavePainel = skPainelCaca({
+  id: 'skymer-wcavepainel', titulo: 'Caça · WCave', icone: 'gema', cmd: '/wcave', ligado: () => !!dsk.wcave?.enabled,
+  campos: SK_CACA_CAMPOS,
+  dados: () => skCacaDados(window.wcStat, xTemp[70], xTemp[71] ?? 19, window.RepTimer, window.wcaveRepVoltas ?? 1, window.xNeedsRep, !!dsk.wcave?.enabled),
+  voltas: { get: () => window.wcaveRepVoltas ?? 1, set: v => { window.wcaveRepVoltas = v; } },
+  acoes: [
+    ['Zerar contagem', () => {
+      window.wcStat = { startMyst: jv.upgrade_number ?? 0, totalMyst: 0, mystPerHour: 0, timerStart: Date.now(), totalTime: 0, timerRunning: !!dsk.wcave?.enabled, repairoTotal: 0 };
       window.RepTimer = 0; window.xNeedsRep = false;
-      dsk.localMsg('WCave: stats resetados! (waypoint mantido)', '#ff0');
-    }));
-    actRow.appendChild(makeActionBtn('🗺️ Reset WP', '#888', () => {
+      dsk.localMsg('WCave: contagem zerada (a rota continua)', '#9cf');
+    }, 'Zera myst, tempo e consertos'],
+    ['Recomeçar rota', () => {
       xTemp[70] = undefined;
       window.WCPosListX = new Array(20).fill(0);
       window.WCPosListY = new Array(20).fill(0);
       window.RepTimer = 0; window.xNeedsRep = false;
-      dsk.localMsg('WCave: waypoint resetado! Vai reiniciar no WP 0.', '#fa5');
-    }));
-    actRow.appendChild(makeActionBtn('🔧 Forçar Reparo', '#0cf', () => {
-      window.xNeedsRep = true;
-      dsk.localMsg('WCave: reparo forçado!', '#ff0');
-    }));
-    body.appendChild(actRow);
-
-    wcmPanel.appendChild(header);
-    wcmPanel.appendChild(body);
-    document.body.appendChild(wcmPanel);
-  }
-
-  function removePanel() {
-    if (wcmPanel) { wcmPanel.remove(); wcmPanel = null; }
-  }
-
-  dsk.setCmd('/wcaveconfig', () => {
-    if (wcmPanel) {
-      removePanel();
-      dsk.localMsg('WCave Config: Fechado', '#f55');
-    } else {
-      createPanel();
-      dsk.localMsg('WCave Config: Aberto', '#5f5');
-    }
-  });
-})();
+      dsk.localMsg('WCave: rota volta para o primeiro ponto', '#9cf');
+    }],
+    ['Consertar agora', () => { window.xNeedsRep = true; dsk.localMsg('WCave: vai consertar agora', '#9cf'); }],
+  ],
+});
+dsk.wcaveManager = skGerente(dsk.wcavePainel, 'skymer-wcavepainel');
+dsk.setCmd('/wcaveconfig', () => dsk.wcavePainel());
 
 window.xSPID1            = 0;
 window.xSPID2            = 0;
@@ -7046,7 +6476,7 @@ async function xSnakePit() {
           xSPNeedsRep  = false;
           SPRepTimer   = 0;
           spStat.repairoTotal++;
-          dsk.localMsg(`Snake Pit: reparo ${spStat.repairoTotal} completo ✅`, '#5f5');
+          dsk.localMsg(`Snake Pit: reparo ${spStat.repairoTotal} completo`, '#5f5');
         } else {
           xDoKeyDown(6);
         }
@@ -7185,173 +6615,29 @@ async function xSnakePit() {
 
 dsk.snakepit = { enabled: false };
 
-(function () {
-  let spPanel = null;
-
-  const spm = {
-    get visible() { return !!spPanel; },
-    set visible(v) { if (!v && spPanel) removePanel(); else if (v && !spPanel) createPanel(); },
-  };
-  dsk.snakepitManager = spm;
-
-  dsk.on('postLoop', () => {
-    if (!spPanel) return;
-    const q   = k => spPanel.querySelector(`[data-spm="${k}"]`);
-    const set  = (k, v) => { const el = q(k); if (el && el._skV !== v) { el._skV = v; el.textContent = v; } };
-    const wp    = xTemp[90] ?? 0;
-    const maxWp = xTemp[91] ?? 42;
-    set('status', dsk.snakepit?.enabled ? '🟢 Ativo' : '🔴 Pausado');
-    set('wp',     `WP: ${wp} / ${maxWp}`);
-    set('rep',    `Voltas: ${window.SPRepTimer ?? 0} / ${window.spRepVoltas ?? 3}`);
-    set('needs',  window.xSPNeedsRep ? '🔧 Reparando...' : '✅ OK');
-    set('hp',     `HP: ${hp_status?.val?.toFixed(1) ?? '-'}%`);
-    set('hunger', `Fome: ${hunger_status?.val?.toFixed(1) ?? '-'}%`);
-    set('mob',    `Mob: ${xTemp[13]?.name ?? 'nenhum'}`);
-    set('repairs',`Reparos: ${window.spStat?.repairoTotal ?? 0}`);
-    set('myst',   `Myst: +${window.spStat?.totalMyst ?? 0}`);
-    const mph = window.spStat?.mystPerHour ?? 0;
-    set('mph', mph >= 1000 ? `Myst/h: ${(mph/1000).toFixed(1)}M` : `Myst/h: ${mph}k`);
-    if (window.spStat?.timerRunning) {
-      const elapsed = Math.floor((window.spStat.totalTime + (Date.now() - window.spStat.timerStart)) / 1000);
-      const h = Math.floor(elapsed/3600), m = Math.floor((elapsed%3600)/60), s = elapsed%60;
-      set('time', `Tempo: ${h>0?h+'h ':''}${m}m ${s}s`);
-    }
-  });
-
-  function createPanel() {
-    if (spPanel) { removePanel(); return; }
-
-    spPanel = document.createElement('div');
-    Object.assign(spPanel.style, {
-      position: 'fixed', top: '80px', left: '50%', transform: 'translateX(-50%)',
-      width: '270px', background: '#11171d', border: '1px solid #555',
-      borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.7)',
-      zIndex: '99997', fontFamily: '"Segoe UI", Verdana, sans-serif', userSelect: 'none',
-    });
-
-    const header = document.createElement('div');
-    Object.assign(header.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '8px 10px', background: '#1b242d',
-      borderRadius: '10px 10px 0 0', cursor: 'move', borderBottom: '1px solid #2c3a46',
-    });
-    const title = document.createElement('span');
-    title.textContent = '🐍 Snake Pit Config';
-    Object.assign(title.style, { color: '#2ee6a6', fontWeight: 'bold', fontSize: '13px' });
-    const closeBtn = document.createElement('button');
-    closeBtn.textContent = '✕';
-    Object.assign(closeBtn.style, { background: 'none', border: 'none', color: '#aaa', cursor: 'pointer', fontSize: '15px', padding: '0 2px' });
-    closeBtn.onclick = () => removePanel();
-    header.appendChild(title); header.appendChild(closeBtn);
-
-    let dragging = false, ox = 0, oy = 0;
-    header.addEventListener('mousedown', _startDrag);
-    header.addEventListener('touchstart', _startDrag, { passive: false });
-    function _startDrag(e) {
-      if (e.target === closeBtn) return;
-      e.preventDefault();
-      dragging = true;
-      const _xy = _getXY(e);
-      ox = _xy.x - spPanel.getBoundingClientRect().left;
-      oy = _xy.y - spPanel.getBoundingClientRect().top;
-      spPanel.style.transform = 'none';
-    }
-    window.addEventListener('mousemove',  _onDragMove);
-    window.addEventListener('touchmove',  _onDragMove, { passive: false });
-    window.addEventListener('mouseup',  _onDragEnd);
-    window.addEventListener('touchend', _onDragEnd);
-    function _onDragMove(e) { if (!dragging) return; const _xy = _getXY(e); spPanel.style.left = (_xy.x - ox) + 'px'; spPanel.style.top = (_xy.y - oy) + 'px'; }
-    function _onDragEnd() { dragging = false; }
-
-    const body = document.createElement('div');
-    Object.assign(body.style, { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '6px' });
-
-    const statusKeys = [
-      ['status','🔴 Pausado'], ['wp','WP: 0 / 42'], ['rep','Voltas: 0 / 3'],
-      ['needs','✅ OK'], ['hp','HP: -'], ['hunger','Fome: -'], ['mob','Mob: -'],
-      ['repairs','Reparos: 0'], ['myst','Myst: +0'], ['mph','Myst/h: 0k'], ['time','Tempo: 0m 0s'],
-    ];
-    const statusBox = document.createElement('div');
-    Object.assign(statusBox.style, { background: '#0b1015', borderRadius: '7px', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: '3px' });
-    statusKeys.forEach(([key, initial]) => {
-      const el = document.createElement('div');
-      el.dataset.spm = key;
-      el.textContent = initial;
-      Object.assign(el.style, { color: '#ddd', fontSize: '11px' });
-      statusBox.appendChild(el);
-    });
-    body.appendChild(statusBox);
-
-    const voltasRow = document.createElement('div');
-    Object.assign(voltasRow.style, { background: '#1b242d', borderRadius: '7px', padding: '7px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' });
-    const voltasLbl = document.createElement('div');
-    const voltasTit = document.createElement('div');
-    voltasTit.textContent = 'Voltas p/ reparar';
-    Object.assign(voltasTit.style, { color: '#aaa', fontSize: '10px', marginBottom: '2px' });
-    const voltasVal = document.createElement('div');
-    voltasVal.dataset.spm = 'voltas';
-    voltasVal.textContent = `Voltas p/ reparar: ${window.spRepVoltas ?? 3}`;
-    Object.assign(voltasVal.style, { color: '#2ee6a6', fontSize: '11px' });
-    voltasLbl.appendChild(voltasTit); voltasLbl.appendChild(voltasVal);
-    dsk.on('postLoop', () => { if (!spPanel) return; const el = spPanel.querySelector('[data-spm="voltas"]'); { const v = `Voltas p/ reparar: ${window.spRepVoltas ?? 3}`; if (el && el._skV !== v) { el._skV = v; el.textContent = v; } } });
-
-    const voltasBtns = document.createElement('div');
-    Object.assign(voltasBtns.style, { display: 'flex', gap: '4px' });
-    function makeBtn(txt, fn) {
-      const b = document.createElement('button');
-      b.textContent = txt;
-      Object.assign(b.style, { padding: '3px 10px', borderRadius: '5px', border: '1px solid #555', background: '#0f151b', color: '#fff', cursor: 'pointer', fontSize: '12px' });
-      b.onmouseenter = () => b.style.background = '#26323d';
-      b.onmouseleave = () => b.style.background = '#0f151b';
-      b.onclick = fn;
-      return b;
-    }
-    voltasBtns.appendChild(makeBtn('-', () => { if ((window.spRepVoltas ?? 3) > 1) window.spRepVoltas--; }));
-    voltasBtns.appendChild(makeBtn('+', () => { window.spRepVoltas = (window.spRepVoltas ?? 3) + 1; }));
-    voltasRow.appendChild(voltasLbl); voltasRow.appendChild(voltasBtns);
-    body.appendChild(voltasRow);
-
-    const actRow = document.createElement('div');
-    Object.assign(actRow.style, { display: 'flex', gap: '6px' });
-    function makeActionBtn(txt, color, fn) {
-      const b = document.createElement('button');
-      b.textContent = txt;
-      Object.assign(b.style, { flex: '1', padding: '7px 0', borderRadius: '7px', border: `1px solid ${color}`, background: '#0f151b', color, cursor: 'pointer', fontFamily: '"Segoe UI", Verdana, sans-serif', fontSize: '10px' });
-      b.onmouseenter = () => b.style.background = '#1b242d';
-      b.onmouseleave = () => b.style.background = '#0f151b';
-      b.onclick = fn;
-      return b;
-    }
-    actRow.appendChild(makeActionBtn('↺ Reset Stats', '#ff0', () => {
-      window.spStat = { startMyst: jv.upgrade_number??0, totalMyst:0, mystPerHour:0, timerStart: Date.now(), totalTime:0, timerRunning: !!dsk.snakepit?.enabled, repairoTotal:0 };
+dsk.snakePainel = skPainelCaca({
+  id: 'skymer-snakepainel', titulo: 'Caça · Snake Pit', icone: 'cobra', cmd: '/snakepit', ligado: () => !!dsk.snakepit?.enabled,
+  campos: SK_CACA_CAMPOS,
+  dados: () => skCacaDados(window.spStat, xTemp[90], xTemp[91] ?? 42, window.SPRepTimer, window.spRepVoltas ?? 3, window.xSPNeedsRep, !!dsk.snakepit?.enabled),
+  voltas: { get: () => window.spRepVoltas ?? 3, set: v => { window.spRepVoltas = v; } },
+  acoes: [
+    ['Zerar contagem', () => {
+      window.spStat = { startMyst: jv.upgrade_number ?? 0, totalMyst: 0, mystPerHour: 0, timerStart: Date.now(), totalTime: 0, timerRunning: !!dsk.snakepit?.enabled, repairoTotal: 0 };
       window.SPRepTimer = 0; window.xSPNeedsRep = false;
-      dsk.localMsg('Snake Pit: stats resetados!', '#ff0');
-    }));
-    actRow.appendChild(makeActionBtn('🗺️ Reset WP', '#888', () => {
+      dsk.localMsg('Snake Pit: contagem zerada', '#9cf');
+    }, 'Zera myst, tempo e consertos'],
+    ['Recomeçar rota', () => {
       xTemp[90] = undefined;
       window.SPPosListX = new Array(50).fill(0);
       window.SPPosListY = new Array(50).fill(0);
       window.SPRepTimer = 0; window.xSPNeedsRep = false;
-      dsk.localMsg('Snake Pit: waypoints resetados!', '#fa5');
-    }));
-    actRow.appendChild(makeActionBtn('🔧 Forçar Reparo', '#0cf', () => {
-      window.xSPNeedsRep = true;
-      dsk.localMsg('Snake Pit: reparo forçado!', '#ff0');
-    }));
-    body.appendChild(actRow);
-
-    spPanel.appendChild(header);
-    spPanel.appendChild(body);
-    document.body.appendChild(spPanel);
-  }
-
-  function removePanel() { if (spPanel) { spPanel.remove(); spPanel = null; } }
-
-  dsk.setCmd('/snakepitconfig', () => {
-    if (spPanel) { removePanel(); dsk.localMsg('Snake Pit Config: Fechado', '#f55'); }
-    else         { createPanel(); dsk.localMsg('Snake Pit Config: Aberto', '#5f5'); }
-  });
-})();
+      dsk.localMsg('Snake Pit: rota volta para o primeiro ponto', '#9cf');
+    }],
+    ['Consertar agora', () => { window.xSPNeedsRep = true; dsk.localMsg('Snake Pit: vai consertar agora', '#9cf'); }],
+  ],
+});
+dsk.snakepitManager = skGerente(dsk.snakePainel, 'skymer-snakepainel');
+dsk.setCmd('/snakepitconfig', () => dsk.snakePainel());
 
 dsk.setCmd('/snakepit', () => {
   dsk.snakepit.enabled = !dsk.snakepit.enabled;
@@ -7534,7 +6820,7 @@ async function xSnow() {
           xSNNeedsRep  = false;
           SNRepTimer   = 0;
           snStat.repairoTotal++;
-          dsk.localMsg(`Snow: reparo ${snStat.repairoTotal} completo ✅`, '#5f5');
+          dsk.localMsg(`Snow: reparo ${snStat.repairoTotal} completo`, '#5f5');
         } else {
           xDoKeyDown(6);
         }
@@ -7660,173 +6946,29 @@ async function xSnow() {
 
 dsk.snow = { enabled: false };
 
-(function () {
-  let snPanel = null;
-
-  const snm = {
-    get visible() { return !!snPanel; },
-    set visible(v) { if (!v && snPanel) removePanel(); else if (v && !snPanel) createPanel(); },
-  };
-  dsk.snowManager = snm;
-
-  dsk.on('postLoop', () => {
-    if (!snPanel) return;
-    const q   = k => snPanel.querySelector(`[data-snm="${k}"]`);
-    const set  = (k, v) => { const el = q(k); if (el && el._skV !== v) { el._skV = v; el.textContent = v; } };
-    const wp    = xTemp[160] ?? 0;
-    const maxWp = xTemp[161] ?? 37;
-    set('status', dsk.snow?.enabled ? '🟢 Ativo' : '🔴 Pausado');
-    set('wp',     `WP: ${wp} / ${maxWp}`);
-    set('rep',    `Voltas: ${window.SNRepTimer ?? 0} / ${window.snRepVoltas ?? 3}`);
-    set('needs',  window.xSNNeedsRep ? '🔧 Reparando...' : '✅ OK');
-    set('hp',     `HP: ${hp_status?.val?.toFixed(1) ?? '-'}%`);
-    set('hunger', `Fome: ${hunger_status?.val?.toFixed(1) ?? '-'}%`);
-    set('mob',    `Mob: ${xTemp[13]?.name ?? 'nenhum'}`);
-    set('repairs',`Reparos: ${window.snStat?.repairoTotal ?? 0}`);
-    set('myst',   `Myst: +${window.snStat?.totalMyst ?? 0}`);
-    const mph = window.snStat?.mystPerHour ?? 0;
-    set('mph', mph >= 1000 ? `Myst/h: ${(mph/1000).toFixed(1)}M` : `Myst/h: ${mph}k`);
-    if (window.snStat?.timerRunning) {
-      const elapsed = Math.floor((window.snStat.totalTime + (Date.now() - window.snStat.timerStart)) / 1000);
-      const h = Math.floor(elapsed/3600), m = Math.floor((elapsed%3600)/60), s = elapsed%60;
-      set('time', `Tempo: ${h>0?h+'h ':''}${m}m ${s}s`);
-    }
-  });
-
-  function createPanel() {
-    if (snPanel) { removePanel(); return; }
-
-    snPanel = document.createElement('div');
-    Object.assign(snPanel.style, {
-      position: 'fixed', top: '80px', left: '50%', transform: 'translateX(-50%)',
-      width: '270px', background: '#11171d', border: '1px solid #555',
-      borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.7)',
-      zIndex: '99997', fontFamily: '"Segoe UI", Verdana, sans-serif', userSelect: 'none',
-    });
-
-    const header = document.createElement('div');
-    Object.assign(header.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '8px 10px', background: '#1b242d',
-      borderRadius: '10px 10px 0 0', cursor: 'move', borderBottom: '1px solid #2c3a46',
-    });
-    const title = document.createElement('span');
-    title.textContent = '❄️ Snow Config';
-    Object.assign(title.style, { color: '#a8d8ff', fontWeight: 'bold', fontSize: '13px' });
-    const closeBtn = document.createElement('button');
-    closeBtn.textContent = '✕';
-    Object.assign(closeBtn.style, { background: 'none', border: 'none', color: '#aaa', cursor: 'pointer', fontSize: '15px', padding: '0 2px' });
-    closeBtn.onclick = () => removePanel();
-    header.appendChild(title); header.appendChild(closeBtn);
-
-    let dragging = false, ox = 0, oy = 0;
-    header.addEventListener('mousedown', _startDrag);
-    header.addEventListener('touchstart', _startDrag, { passive: false });
-    function _startDrag(e) {
-      if (e.target === closeBtn) return;
-      e.preventDefault();
-      dragging = true;
-      const _xy = _getXY(e);
-      ox = _xy.x - snPanel.getBoundingClientRect().left;
-      oy = _xy.y - snPanel.getBoundingClientRect().top;
-      snPanel.style.transform = 'none';
-    }
-    window.addEventListener('mousemove',  _onDragMove);
-    window.addEventListener('touchmove',  _onDragMove, { passive: false });
-    window.addEventListener('mouseup',  _onDragEnd);
-    window.addEventListener('touchend', _onDragEnd);
-    function _onDragMove(e) { if (!dragging) return; const _xy = _getXY(e); snPanel.style.left = (_xy.x - ox) + 'px'; snPanel.style.top = (_xy.y - oy) + 'px'; }
-    function _onDragEnd() { dragging = false; }
-
-    const body = document.createElement('div');
-    Object.assign(body.style, { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '6px' });
-
-    const statusKeys = [
-      ['status','🔴 Pausado'], ['wp','WP: 0 / 37'], ['rep','Voltas: 0 / 3'],
-      ['needs','✅ OK'], ['hp','HP: -'], ['hunger','Fome: -'], ['mob','Mob: -'],
-      ['repairs','Reparos: 0'], ['myst','Myst: +0'], ['mph','Myst/h: 0k'], ['time','Tempo: 0m 0s'],
-    ];
-    const statusBox = document.createElement('div');
-    Object.assign(statusBox.style, { background: '#0b1015', borderRadius: '7px', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: '3px' });
-    statusKeys.forEach(([key, initial]) => {
-      const el = document.createElement('div');
-      el.dataset.snm = key;
-      el.textContent = initial;
-      Object.assign(el.style, { color: '#ddd', fontSize: '11px' });
-      statusBox.appendChild(el);
-    });
-    body.appendChild(statusBox);
-
-    const voltasRow = document.createElement('div');
-    Object.assign(voltasRow.style, { background: '#1b242d', borderRadius: '7px', padding: '7px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' });
-    const voltasLbl = document.createElement('div');
-    const voltasTit = document.createElement('div');
-    voltasTit.textContent = 'Voltas p/ reparar';
-    Object.assign(voltasTit.style, { color: '#aaa', fontSize: '10px', marginBottom: '2px' });
-    const voltasVal = document.createElement('div');
-    voltasVal.dataset.snm = 'voltas';
-    voltasVal.textContent = `Voltas p/ reparar: ${window.snRepVoltas ?? 3}`;
-    Object.assign(voltasVal.style, { color: '#a8d8ff', fontSize: '11px' });
-    voltasLbl.appendChild(voltasTit); voltasLbl.appendChild(voltasVal);
-    dsk.on('postLoop', () => { if (!snPanel) return; const el = snPanel.querySelector('[data-snm="voltas"]'); { const v = `Voltas p/ reparar: ${window.snRepVoltas ?? 3}`; if (el && el._skV !== v) { el._skV = v; el.textContent = v; } } });
-
-    const voltasBtns = document.createElement('div');
-    Object.assign(voltasBtns.style, { display: 'flex', gap: '4px' });
-    function makeBtn(txt, fn) {
-      const b = document.createElement('button');
-      b.textContent = txt;
-      Object.assign(b.style, { padding: '3px 10px', borderRadius: '5px', border: '1px solid #555', background: '#0f151b', color: '#fff', cursor: 'pointer', fontSize: '12px' });
-      b.onmouseenter = () => b.style.background = '#26323d';
-      b.onmouseleave = () => b.style.background = '#0f151b';
-      b.onclick = fn;
-      return b;
-    }
-    voltasBtns.appendChild(makeBtn('-', () => { if ((window.snRepVoltas ?? 3) > 1) window.snRepVoltas--; }));
-    voltasBtns.appendChild(makeBtn('+', () => { window.snRepVoltas = (window.snRepVoltas ?? 3) + 1; }));
-    voltasRow.appendChild(voltasLbl); voltasRow.appendChild(voltasBtns);
-    body.appendChild(voltasRow);
-
-    const actRow = document.createElement('div');
-    Object.assign(actRow.style, { display: 'flex', gap: '6px' });
-    function makeActionBtn(txt, color, fn) {
-      const b = document.createElement('button');
-      b.textContent = txt;
-      Object.assign(b.style, { flex: '1', padding: '7px 0', borderRadius: '7px', border: `1px solid ${color}`, background: '#0f151b', color, cursor: 'pointer', fontFamily: '"Segoe UI", Verdana, sans-serif', fontSize: '10px' });
-      b.onmouseenter = () => b.style.background = '#1b242d';
-      b.onmouseleave = () => b.style.background = '#0f151b';
-      b.onclick = fn;
-      return b;
-    }
-    actRow.appendChild(makeActionBtn('↺ Reset Stats', '#ff0', () => {
-      window.snStat = { startMyst: jv.upgrade_number??0, totalMyst:0, mystPerHour:0, timerStart: Date.now(), totalTime:0, timerRunning: !!dsk.snow?.enabled, repairoTotal:0 };
+dsk.snowPainel = skPainelCaca({
+  id: 'skymer-snowpainel', titulo: 'Caça · Snow', icone: 'floco', cmd: '/snow', ligado: () => !!dsk.snow?.enabled,
+  campos: SK_CACA_CAMPOS,
+  dados: () => skCacaDados(window.snStat, xTemp[160], xTemp[161] ?? 37, window.SNRepTimer, window.snRepVoltas ?? 3, window.xSNNeedsRep, !!dsk.snow?.enabled),
+  voltas: { get: () => window.snRepVoltas ?? 3, set: v => { window.snRepVoltas = v; } },
+  acoes: [
+    ['Zerar contagem', () => {
+      window.snStat = { startMyst: jv.upgrade_number ?? 0, totalMyst: 0, mystPerHour: 0, timerStart: Date.now(), totalTime: 0, timerRunning: !!dsk.snow?.enabled, repairoTotal: 0 };
       window.SNRepTimer = 0; window.xSNNeedsRep = false;
-      dsk.localMsg('Snow: stats resetados!', '#ff0');
-    }));
-    actRow.appendChild(makeActionBtn('🗺️ Reset WP', '#888', () => {
+      dsk.localMsg('Snow: contagem zerada', '#9cf');
+    }, 'Zera myst, tempo e consertos'],
+    ['Recomeçar rota', () => {
       xTemp[160] = undefined;
       window.SNPosListX = new Array(60).fill(0);
       window.SNPosListY = new Array(60).fill(0);
       window.SNRepTimer = 0; window.xSNNeedsRep = false;
-      dsk.localMsg('Snow: waypoints resetados!', '#fa5');
-    }));
-    actRow.appendChild(makeActionBtn('🔧 Forçar Reparo', '#0cf', () => {
-      window.xSNNeedsRep = true;
-      dsk.localMsg('Snow: reparo forçado!', '#ff0');
-    }));
-    body.appendChild(actRow);
-
-    snPanel.appendChild(header);
-    snPanel.appendChild(body);
-    document.body.appendChild(snPanel);
-  }
-
-  function removePanel() { if (snPanel) { snPanel.remove(); snPanel = null; } }
-
-  dsk.setCmd('/snowconfig', () => {
-    if (snPanel) { removePanel(); dsk.localMsg('Snow Config: Fechado', '#f55'); }
-    else         { createPanel(); dsk.localMsg('Snow Config: Aberto', '#5f5'); }
-  });
-})();
+      dsk.localMsg('Snow: rota volta para o primeiro ponto', '#9cf');
+    }],
+    ['Consertar agora', () => { window.xSNNeedsRep = true; dsk.localMsg('Snow: vai consertar agora', '#9cf'); }],
+  ],
+});
+dsk.snowManager = skGerente(dsk.snowPainel, 'skymer-snowpainel');
+dsk.setCmd('/snowconfig', () => dsk.snowPainel());
 
 dsk.setCmd('/snow', () => {
   dsk.snow.enabled = !dsk.snow.enabled;
@@ -8016,7 +7158,7 @@ async function xCemetery() {
           xCMNeedsRep  = false;
           CMRepTimer   = 0;
           cmStat.repairoTotal++;
-          dsk.localMsg(`Cemetery: reparo ${cmStat.repairoTotal} completo ✅`, '#5f5');
+          dsk.localMsg(`Cemetery: reparo ${cmStat.repairoTotal} completo`, '#5f5');
         } else {
           xDoKeyDown(6);
         }
@@ -8150,220 +7292,29 @@ async function xCemetery() {
 
 dsk.cemetery = { enabled: false };
 
-(function () {
-  let cmPanel = null;
-
-  const cmm = {
-    get visible() { return !!cmPanel; },
-    set visible(v) { if (!v && cmPanel) removePanel(); else if (v && !cmPanel) createPanel(); },
-  };
-  dsk.cemeteryManager = cmm;
-
-  dsk.on('postLoop', () => {
-    if (!cmPanel) return;
-    const q  = k => cmPanel.querySelector(`[data-cmm="${k}"]`);
-    const set = (k, v) => { const el = q(k); if (el && el._skV !== v) { el._skV = v; el.textContent = v; } };
-
-    const wp    = xTemp[80] ?? 0;
-    const maxWp = xTemp[81] ?? 15;
-    set('status', dsk.cemetery?.enabled ? '🟢 Ativo' : '🔴 Pausado');
-    set('wp',     `WP: ${wp} / ${maxWp}`);
-    set('rep',    `Voltas: ${window.CMRepTimer ?? 0} / ${window.cmRepVoltas ?? 3}`);
-    set('needs',  window.xCMNeedsRep ? '🔧 Reparando...' : '✅ OK');
-    set('hp',     `HP: ${hp_status?.val?.toFixed(1) ?? '-'}%`);
-    set('hunger', `Fome: ${hunger_status?.val?.toFixed(1) ?? '-'}%`);
-    set('mob',    `Mob: ${xTemp[13]?.name ?? 'nenhum'}`);
-    set('repairs',`Reparos: ${window.cmStat?.repairoTotal ?? 0}`);
-    set('myst',   `Myst: +${window.cmStat?.totalMyst ?? 0}`);
-
-    const mph = window.cmStat?.mystPerHour ?? 0;
-    set('mph', mph >= 1000 ? `Myst/h: ${(mph/1000).toFixed(1)}M` : `Myst/h: ${mph}k`);
-
-    if (window.cmStat?.timerRunning) {
-      const elapsed = Math.floor((window.cmStat.totalTime + (Date.now() - window.cmStat.timerStart)) / 1000);
-      const h = Math.floor(elapsed / 3600), m = Math.floor((elapsed % 3600) / 60), s = elapsed % 60;
-      set('time', `Tempo: ${h > 0 ? h + 'h ' : ''}${m}m ${s}s`);
-    }
-  });
-
-  function createPanel() {
-    if (cmPanel) { removePanel(); return; }
-
-    cmPanel = document.createElement('div');
-    Object.assign(cmPanel.style, {
-      position: 'fixed', top: '80px', left: '50%',
-      transform: 'translateX(-50%)',
-      width: '270px',
-      background: '#11171d', border: '1px solid #555',
-      borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.7)',
-      zIndex: '99997', fontFamily: '"Segoe UI", Verdana, sans-serif', userSelect: 'none',
-    });
-
-    const header = document.createElement('div');
-    Object.assign(header.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '8px 10px', background: '#1b242d',
-      borderRadius: '10px 10px 0 0', cursor: 'move', borderBottom: '1px solid #2c3a46',
-    });
-    const title = document.createElement('span');
-    title.textContent = '⚰️ Cemetery Config';
-    Object.assign(title.style, { color: '#c084fc', fontWeight: 'bold', fontSize: '13px' });
-    const closeBtn = document.createElement('button');
-    closeBtn.textContent = '✕';
-    Object.assign(closeBtn.style, {
-      background: 'none', border: 'none', color: '#aaa',
-      cursor: 'pointer', fontSize: '15px', padding: '0 2px',
-    });
-    closeBtn.onclick = () => removePanel();
-    header.appendChild(title); header.appendChild(closeBtn);
-
-    let dragging = false, ox = 0, oy = 0;
-    header.addEventListener('mousedown', _startDrag);
-    header.addEventListener('touchstart', _startDrag, { passive: false });
-    function _startDrag(e) {
-      if (e.target === closeBtn) return;
-      e.preventDefault();
-      dragging = true;
-      const _xy = _getXY(e);
-      ox = _xy.x - cmPanel.getBoundingClientRect().left;
-      oy = _xy.y - cmPanel.getBoundingClientRect().top;
-      cmPanel.style.transform = 'none';
-    }
-    window.addEventListener('mousemove',  _onDragMove);
-    window.addEventListener('touchmove',  _onDragMove, { passive: false });
-    window.addEventListener('mouseup',  _onDragEnd);
-    window.addEventListener('touchend', _onDragEnd);
-    function _onDragMove(e) { if (!dragging) return; const _xy = _getXY(e); cmPanel.style.left = (_xy.x - ox) + 'px'; cmPanel.style.top = (_xy.y - oy) + 'px'; }
-    function _onDragEnd() { dragging = false; }
-
-    const body = document.createElement('div');
-    Object.assign(body.style, { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '6px' });
-
-    const statusKeys = [
-      ['status', '🔴 Pausado'],
-      ['wp',     'WP: 0 / 15'],
-      ['rep',    'Voltas: 0 / 3'],
-      ['needs',  '✅ OK'],
-      ['hp',     'HP: -'],
-      ['hunger', 'Fome: -'],
-      ['mob',    'Mob: -'],
-      ['repairs','Reparos: 0'],
-      ['myst',   'Myst: +0'],
-      ['mph',    'Myst/h: 0k'],
-      ['time',   'Tempo: 0m 0s'],
-    ];
-    const statusBox = document.createElement('div');
-    Object.assign(statusBox.style, {
-      background: '#0b1015', borderRadius: '7px', padding: '8px 10px',
-      display: 'flex', flexDirection: 'column', gap: '3px',
-    });
-    statusKeys.forEach(([key, initial]) => {
-      const el = document.createElement('div');
-      el.dataset.cmm = key;
-      el.textContent = initial;
-      Object.assign(el.style, { color: '#ddd', fontSize: '11px' });
-      statusBox.appendChild(el);
-    });
-    body.appendChild(statusBox);
-
-    const voltasRow = document.createElement('div');
-    Object.assign(voltasRow.style, {
-      background: '#1b242d', borderRadius: '7px', padding: '7px 10px',
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-    });
-    const voltasLbl = document.createElement('div');
-    const voltasTitle = document.createElement('div');
-    voltasTitle.textContent = 'Voltas p/ reparar';
-    Object.assign(voltasTitle.style, { color: '#aaa', fontSize: '10px', marginBottom: '2px' });
-    const voltasVal = document.createElement('div');
-    voltasVal.dataset.cmm = 'voltas';
-    voltasVal.textContent = `Voltas p/ reparar: ${window.cmRepVoltas ?? 3}`;
-    Object.assign(voltasVal.style, { color: '#c084fc', fontSize: '11px' });
-    voltasLbl.appendChild(voltasTitle); voltasLbl.appendChild(voltasVal);
-
-    dsk.on('postLoop', () => {
-      if (!cmPanel) return;
-      const el = cmPanel.querySelector('[data-cmm="voltas"]');
-      { const v = `Voltas p/ reparar: ${window.cmRepVoltas ?? 3}`; if (el && el._skV !== v) { el._skV = v; el.textContent = v; } }
-    });
-
-    const voltasBtns = document.createElement('div');
-    Object.assign(voltasBtns.style, { display: 'flex', gap: '4px' });
-    function makeBtn(txt, fn) {
-      const b = document.createElement('button');
-      b.textContent = txt;
-      Object.assign(b.style, {
-        padding: '3px 10px', borderRadius: '5px', border: '1px solid #555',
-        background: '#0f151b', color: '#fff', cursor: 'pointer', fontSize: '12px',
-      });
-      b.onmouseenter = () => b.style.background = '#26323d';
-      b.onmouseleave = () => b.style.background = '#0f151b';
-      b.onclick = fn;
-      return b;
-    }
-    voltasBtns.appendChild(makeBtn('-', () => { if ((window.cmRepVoltas ?? 3) > 1) window.cmRepVoltas--; }));
-    voltasBtns.appendChild(makeBtn('+', () => { window.cmRepVoltas = (window.cmRepVoltas ?? 3) + 1; }));
-    voltasRow.appendChild(voltasLbl); voltasRow.appendChild(voltasBtns);
-    body.appendChild(voltasRow);
-
-    const actRow = document.createElement('div');
-    Object.assign(actRow.style, { display: 'flex', gap: '6px' });
-
-    function makeActionBtn(txt, color, fn) {
-      const b = document.createElement('button');
-      b.textContent = txt;
-      Object.assign(b.style, {
-        flex: '1', padding: '7px 0', borderRadius: '7px',
-        border: `1px solid ${color}`, background: '#0f151b',
-        color: color, cursor: 'pointer', fontFamily: '"Segoe UI", Verdana, sans-serif', fontSize: '10px',
-      });
-      b.onmouseenter = () => b.style.background = '#1b242d';
-      b.onmouseleave = () => b.style.background = '#0f151b';
-      b.onclick = fn;
-      return b;
-    }
-
-    actRow.appendChild(makeActionBtn('↺ Reset Stats', '#ff0', () => {
-      window.cmStat = {
-        startMyst: jv.upgrade_number ?? 0, totalMyst: 0, mystPerHour: 0,
-        timerStart: Date.now(), totalTime: 0,
-        timerRunning: !!dsk.cemetery?.enabled, repairoTotal: 0,
-      };
-      window.CMRepTimer  = 0;
-      window.xCMNeedsRep = false;
-      dsk.localMsg('Cemetery: stats resetados!', '#ff0');
-    }));
-
-    actRow.appendChild(makeActionBtn('🗺️ Reset WP', '#888', () => {
+dsk.cemeteryPainel = skPainelCaca({
+  id: 'skymer-cemeterypainel', titulo: 'Caça · Cemetery', icone: 'caveira', cmd: '/cemetery', ligado: () => !!dsk.cemetery?.enabled,
+  campos: SK_CACA_CAMPOS,
+  dados: () => skCacaDados(window.cmStat, xTemp[80], xTemp[81] ?? 15, window.CMRepTimer, window.cmRepVoltas ?? 3, window.xCMNeedsRep, !!dsk.cemetery?.enabled),
+  voltas: { get: () => window.cmRepVoltas ?? 3, set: v => { window.cmRepVoltas = v; } },
+  acoes: [
+    ['Zerar contagem', () => {
+      window.cmStat = { startMyst: jv.upgrade_number ?? 0, totalMyst: 0, mystPerHour: 0, timerStart: Date.now(), totalTime: 0, timerRunning: !!dsk.cemetery?.enabled, repairoTotal: 0 };
+      window.CMRepTimer = 0; window.xCMNeedsRep = false;
+      dsk.localMsg('Cemetery: contagem zerada', '#9cf');
+    }, 'Zera myst, tempo e consertos'],
+    ['Recomeçar rota', () => {
       xTemp[80] = undefined;
       window.CMPosListX = new Array(20).fill(0);
       window.CMPosListY = new Array(20).fill(0);
-      window.CMRepTimer  = 0;
-      window.xCMNeedsRep = false;
-      dsk.localMsg('Cemetery: waypoints resetados!', '#fa5');
-    }));
-
-    actRow.appendChild(makeActionBtn('🔧 Forçar Reparo', '#0cf', () => {
-      window.xCMNeedsRep = true;
-      dsk.localMsg('Cemetery: reparo forçado!', '#ff0');
-    }));
-
-    body.appendChild(actRow);
-
-    cmPanel.appendChild(header);
-    cmPanel.appendChild(body);
-    document.body.appendChild(cmPanel);
-  }
-
-  function removePanel() {
-    if (cmPanel) { cmPanel.remove(); cmPanel = null; }
-  }
-
-  dsk.setCmd('/cemeteryconfig', () => {
-    if (cmPanel) { removePanel(); dsk.localMsg('Cemetery Config: Fechado', '#f55'); }
-    else         { createPanel(); dsk.localMsg('Cemetery Config: Aberto', '#5f5'); }
-  });
-})();
+      window.CMRepTimer = 0; window.xCMNeedsRep = false;
+      dsk.localMsg('Cemetery: rota volta para o primeiro ponto', '#9cf');
+    }],
+    ['Consertar agora', () => { window.xCMNeedsRep = true; dsk.localMsg('Cemetery: vai consertar agora', '#9cf'); }],
+  ],
+});
+dsk.cemeteryManager = skGerente(dsk.cemeteryPainel, 'skymer-cemeterypainel');
+dsk.setCmd('/cemeteryconfig', () => dsk.cemeteryPainel());
 
 dsk.setCmd('/cemetery', () => {
   dsk.cemetery.enabled = !dsk.cemetery.enabled;
@@ -9527,153 +8478,30 @@ async function xMystAtacar() {
   }
 }
 
-(function () {
-  let mmPanel = null;
-
-  const mm = {
-    get visible() { return !!mmPanel; },
-    set visible(v) { if (!v && mmPanel) removePanel(); else if (v && !mmPanel) createPanel(); },
-  };
-  dsk.mystManager = mm;
-
-  dsk.on('postLoop', () => {
-    if (!mmPanel) return;
-    const q = k => mmPanel.querySelector(`[data-mm="${k}"]`);
-    const set = (k, v) => { const el = q(k); if (el && el._skV !== v) { el._skV = v; el.textContent = v; } };
-    set('mob',    `Mob: ${window.xMob ?? '-'}`);
-    set('hp',     `HP: ${hp_status?.val?.toFixed(1) ?? '-'}%`);
-    set('target', `Target: ${xTemp[13]?.name ?? 'nenhum'}`);
-    set('status', dsk.myst?.enabled ? '● ON' : '○ OFF');
-    const statusEl = q('status');
-    const corSt = dsk.myst?.enabled ? '#5f5' : '#f55';
-    if (statusEl && statusEl._skCor !== corSt) { statusEl._skCor = corSt; statusEl.style.color = corSt; }
-  });
-
-  const mobPresets = ['ratraccoon', 'wolf', 'snake', 'Polar Bear'];
-  let mobIdx = 0;
-
-  function createPanel() {
-    if (mmPanel) { removePanel(); return; }
-
-    mmPanel = document.createElement('div');
-    Object.assign(mmPanel.style, {
-      position: 'fixed', top: '80px', left: '50%',
-      transform: 'translateX(-50%)',
-      width: '240px',
-      background: '#11171d', border: '1px solid #555',
-      borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.7)',
-      zIndex: '99997', fontFamily: '"Segoe UI", Verdana, sans-serif', userSelect: 'none',
+const NEWBI_MOBS = ['ratraccoon', 'wolf', 'snake', 'Polar Bear'];
+dsk.newbiPainel = skPainelCaca({
+  id: 'skymer-newbipainel', titulo: 'Caça · Newbi', icone: 'broto', cmd: '/newbi', ligado: () => !!dsk.myst?.enabled,
+  campos: [['estado', 'Estado'], ['bicho', 'Caçando'], ['alvo', 'Alvo agora'], ['vida', 'Vida']],
+  dados: () => ({ estado: dsk.myst?.enabled ? 'Caçando' : 'Parado', bicho: window.xMob ?? '–', alvo: xTemp[13]?.name ?? 'nenhum', vida: `${hp_status?.val?.toFixed(0) ?? '–'}%` }),
+  extra: el => {
+    const cx = el('div', 'p-caixa');
+    cx.append(el('div', 'p-info', 'Qual bicho caçar'));
+    const bs = el('div', 'p-btns');
+    const botoes = NEWBI_MOBS.map(m => {
+      const b = el('button', 'p-b', m.charAt(0).toUpperCase() + m.slice(1));
+      b.style.flex = '1';
+      b.onclick = () => { window.xMob = m; pintar(); };
+      bs.append(b);
+      return [m, b];
     });
-
-    const header = document.createElement('div');
-    Object.assign(header.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '8px 10px', background: '#1b242d',
-      borderRadius: '10px 10px 0 0', cursor: 'move', borderBottom: '1px solid #2c3a46',
-    });
-    const titleEl = document.createElement('span');
-    titleEl.textContent = '🐭 Newbi Config';
-    Object.assign(titleEl.style, { color: '#01ffe6', fontWeight: 'bold', fontSize: '13px' });
-    const closeBtn = document.createElement('button');
-    closeBtn.textContent = '✕';
-    Object.assign(closeBtn.style, {
-      background: 'none', border: 'none', color: '#aaa',
-      cursor: 'pointer', fontSize: '15px', padding: '0 2px',
-    });
-    closeBtn.onclick = () => removePanel();
-    header.appendChild(titleEl); header.appendChild(closeBtn);
-
-    let dragging = false, ox = 0, oy = 0;
-    header.addEventListener('mousedown', _startDrag);
-    header.addEventListener('touchstart', _startDrag, { passive: false });
-    function _startDrag(e) {
-      if (e.target === closeBtn) return;
-      e.preventDefault();
-      dragging = true;
-      const _xy = _getXY(e);
-      ox = _xy.x - mmPanel.getBoundingClientRect().left;
-      oy = _xy.y - mmPanel.getBoundingClientRect().top;
-      mmPanel.style.transform = 'none';
-    }
-    window.addEventListener('mousemove',  _onDragMove);
-    window.addEventListener('touchmove',  _onDragMove, { passive: false });
-    window.addEventListener('mouseup',  _onDragEnd);
-    window.addEventListener('touchend', _onDragEnd);
-    function _onDragMove(e) { if (!dragging) return; const _xy = _getXY(e); mmPanel.style.left = (_xy.x - ox) + 'px'; mmPanel.style.top = (_xy.y - oy) + 'px'; }
-    function _onDragEnd() { dragging = false; }
-
-    const body = document.createElement('div');
-    Object.assign(body.style, { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '8px' });
-
-    const statusBox = document.createElement('div');
-    Object.assign(statusBox.style, {
-      background: '#0b1015', borderRadius: '7px', padding: '8px 10px',
-      display: 'flex', flexDirection: 'column', gap: '3px',
-    });
-    [['mob','Mob: -'],['hp','HP: -'],['target','Target: -']].forEach(([key, init]) => {
-      const el = document.createElement('div');
-      el.dataset.mm = key;
-      el.textContent = init;
-      Object.assign(el.style, { color: '#ddd', fontSize: '11px' });
-      statusBox.appendChild(el);
-    });
-
-    const statusOnOff = document.createElement('div');
-    statusOnOff.dataset.mm = 'status';
-    statusOnOff.textContent = '○ OFF';
-    Object.assign(statusOnOff.style, { color: '#f55', fontSize: '12px', fontWeight: 'bold', marginTop: '4px' });
-    statusBox.appendChild(statusOnOff);
-    body.appendChild(statusBox);
-
-    const mobRow = document.createElement('div');
-    Object.assign(mobRow.style, {
-      background: '#1b242d', borderRadius: '7px', padding: '7px 10px',
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-    });
-    const mobLblWrap = document.createElement('div');
-    const mobTitle = document.createElement('div');
-    mobTitle.textContent = 'Mob alvo';
-    Object.assign(mobTitle.style, { color: '#aaa', fontSize: '10px', marginBottom: '2px' });
-    const mobCur = document.createElement('div');
-    mobCur.textContent = mobPresets[0];
-    Object.assign(mobCur.style, { color: '#fff', fontSize: '11px' });
-    mobLblWrap.appendChild(mobTitle); mobLblWrap.appendChild(mobCur);
-
-    const btnMob = document.createElement('button');
-    btnMob.textContent = '↺ Trocar';
-    Object.assign(btnMob.style, {
-      padding: '4px 10px', borderRadius: '6px', border: '1px solid #01ffe6',
-      background: '#0f151b', color: '#01ffe6', cursor: 'pointer', fontSize: '10px',
-    });
-    btnMob.onmouseenter = () => { btnMob.style.background = '#01ffe6'; btnMob.style.color = '#0f151b'; };
-    btnMob.onmouseleave = () => { btnMob.style.background = '#0f151b'; btnMob.style.color = '#01ffe6'; };
-    btnMob.onclick = () => {
-      mobIdx = (mobIdx + 1) % mobPresets.length;
-      window.xMob = mobPresets[mobIdx];
-      mobCur.textContent = window.xMob;
-    };
-    mobRow.appendChild(mobLblWrap); mobRow.appendChild(btnMob);
-    body.appendChild(mobRow);
-
-    mmPanel.appendChild(header);
-    mmPanel.appendChild(body);
-    document.body.appendChild(mmPanel);
-  }
-
-  function removePanel() {
-    if (mmPanel) { mmPanel.remove(); mmPanel = null; }
-  }
-
-  dsk.setCmd('/newbiconfig', () => {
-    if (mmPanel) {
-      removePanel();
-      dsk.localMsg('Newbi Config: Fechado', '#f55');
-    } else {
-      createPanel();
-      dsk.localMsg('Newbi Config: Aberto', '#5f5');
-    }
-  });
-})();
+    const pintar = () => botoes.forEach(([m, b]) => b.classList.toggle('sel', window.xMob === m));
+    pintar();
+    cx.append(bs);
+    return cx;
+  },
+});
+dsk.mystManager = skGerente(dsk.newbiPainel, 'skymer-newbipainel');
+dsk.setCmd('/newbiconfig', () => dsk.newbiPainel());
 
 window.xWCID4         = 0;
 window.xRepairDropX   = 0;
@@ -10582,7 +9410,7 @@ async function xMiningReparar() {
   mineRep.voltaPedido = null;
   mineRep.noLugar = false;
   await xEquipSlots();
-  dsk.localMsg('Mining: reparo concluído ✅', '#5f5');
+  dsk.localMsg('Mining: reparo concluído', '#5f5');
   return true;
 }
 
@@ -10957,657 +9785,178 @@ dsk.on('postPacket:inv', () => {
   mineHubLoot._prev = curr;
 });
 
-(function () {
-  let panel      = null;
-  let ticker     = null;
-  let lootListEl = null;
-
-  window.minm       = { get visible() { return !!panel; } };
-  dsk.miningManager = window.minm;
-
-  function mkEl(tag, css, text) {
-    const e = document.createElement(tag);
-    if (css)  Object.assign(e.style, css);
-    if (text !== undefined) e.textContent = text;
-    return e;
-  }
-
-  function mkBtn(text, color, onClick, extra) {
-    const b = mkEl('button', {
-      padding: '4px 10px', borderRadius: '6px',
-      border: `1px solid ${color}`, background: '#0d1318',
-      color, cursor: 'pointer', fontSize: '10px', fontFamily: '"Segoe UI", Verdana, sans-serif',
-      transition: 'background .15s', ...extra,
-    }, text);
-    b.onmouseenter = () => b.style.background = '#1d2832';
-    b.onmouseleave = () => b.style.background = '#0d1318';
-    b.onclick = onClick;
-    return b;
-  }
-
-  function mkSmBtn(text, onClick) {
-    const b = mkEl('button', {
-      width: '22px', height: '22px', padding: '0',
-      borderRadius: '4px', border: '1px solid #2c3a46',
-      background: '#0d1318', color: '#ccc',
-      cursor: 'pointer', fontSize: '13px', lineHeight: '1',
-    }, text);
-    b.onmouseenter = () => b.style.background = '#1d2832';
-    b.onmouseleave = () => b.style.background = '#0d1318';
-    b.onclick = onClick;
-    return b;
-  }
-
-  function mkPlayBtn(stateGetter, onToggle) {
-    const b = mkEl('button', {
-      width: '100%', padding: '6px 0', borderRadius: '6px',
-      border: '1px solid #2ee6a6', background: '#123a33',
-      color: '#fff', cursor: 'pointer', fontSize: '11px',
-      fontWeight: 'bold', fontFamily: '"Segoe UI", Verdana, sans-serif', transition: 'background .15s',
-    });
-    const upd = () => {
-      const on = stateGetter();
-      b.textContent       = on ? '⏹ Stop' : '▶ Play';
-      b.style.background  = on ? '#3a1622' : '#123a33';
-      b.style.borderColor = on ? '#ff5c7a' : '#2ee6a6';
-    };
-    b.onclick = () => { onToggle(); setTimeout(upd, 150); };
-    upd();
-    return { el: b, upd };
-  }
-
-  function redrawLoot() {
-    if (!lootListEl) return;
-    mineHubLoot._dirty = false;
-    lootListEl.innerHTML = '';
-
-    const entries = Object.values(mineHubLoot.items)
-      .sort((a, b) => b.count - a.count);
-
-    if (!entries.length) {
-      const e = mkEl('div', {
-        color: '#2c3a46', fontSize: '10px', padding: '6px',
-        textAlign: 'center', fontStyle: 'italic',
-      }, 'Nenhum item coletado ainda...');
-      lootListEl.appendChild(e);
-      return;
-    }
-
-    entries.forEach(({ name, count }) => {
-      const row = mkEl('div', {
-        display: 'flex', justifyContent: 'space-between',
-        alignItems: 'center', padding: '3px 6px',
-        borderRadius: '4px', cursor: 'default', transition: 'background .1s',
-      });
-      row.onmouseenter = () => row.style.background = '#1a232b';
-      row.onmouseleave = () => row.style.background = 'transparent';
-      row.appendChild(mkEl('span', { color: '#c8c8e0', fontSize: '10px' }, name));
-      row.appendChild(mkEl('span', {
-        color: '#01ffe6', fontSize: '10px', fontWeight: 'bold',
-        background: '#2a2010', padding: '1px 6px', borderRadius: '10px',
-        border: '1px solid #4a3a10',
-      }, `×${count}`));
-      lootListEl.appendChild(row);
-    });
-  }
-
-  function createPanel() {
-    if (panel) { removePanel(); return; }
-
-    panel = mkEl('div', {
-      position: 'fixed', top: '60px', left: '50%',
-      transform: 'translateX(-50%)',
-      width: '318px',
-      background: 'linear-gradient(160deg, #0f151b 0%, #0d1318 100%)',
-      border: '1px solid #3a3a5a',
-      borderRadius: '12px', boxShadow: '0 12px 40px rgba(0,0,0,.8)',
-      zIndex: '99997', fontFamily: '"Segoe UI", Verdana, sans-serif',
-      userSelect: 'none', display: 'flex', flexDirection: 'column',
-    });
-
-    const hdr = mkEl('div', {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '9px 12px',
-      background: 'linear-gradient(90deg, #1e1e3a, #252545)',
-      borderRadius: '12px 12px 0 0',
-      cursor: 'move', borderBottom: '1px solid #3a3a5a',
-    });
-
-    const hdrLeft = mkEl('div', { display: 'flex', alignItems: 'center', gap: '8px' });
-    hdrLeft.appendChild(mkEl('span', { fontSize: '15px' }, '⛏️'));
-    hdrLeft.appendChild(mkEl('span', {
-      color: '#01ffe6', fontWeight: 'bold', fontSize: '13px',
-      letterSpacing: '.5px',
-    }, 'Mine Hub'));
-
-    const xBtn = mkEl('button', {
-      background: 'none', border: '1px solid #2c3a46', color: '#888',
-      cursor: 'pointer', fontSize: '12px', padding: '2px 7px',
-      borderRadius: '4px', transition: 'all .15s',
-    }, '✕');
-    xBtn.onmouseenter = () => { xBtn.style.borderColor = '#f55'; xBtn.style.color = '#f55'; };
-    xBtn.onmouseleave = () => { xBtn.style.borderColor = '#2c3a46'; xBtn.style.color = '#888'; };
-    xBtn.onclick = removePanel;
-
-    hdr.appendChild(hdrLeft);
-    hdr.appendChild(xBtn);
-
-    let dg = false, ox = 0, oy = 0;
-    hdr.addEventListener('mousedown',  _startDg);
-    hdr.addEventListener('touchstart', _startDg, { passive: false });
-    function _startDg(e) {
-      if (e.target === xBtn) return;
-      e.preventDefault();
-      dg = true;
-      const _xy = _getXY(e);
-      const r = panel.getBoundingClientRect();
-      ox = _xy.x - r.left; oy = _xy.y - r.top;
-      panel.style.transform = 'none';
-    }
-    window.addEventListener('mousemove',  _onDgMove);
-    window.addEventListener('touchmove',  _onDgMove, { passive: false });
-    window.addEventListener('mouseup',  _onDgEnd);
-    window.addEventListener('touchend', _onDgEnd);
-    function _onDgMove(e) { if (!dg) return; const _xy = _getXY(e); panel.style.left = (_xy.x - ox) + 'px'; panel.style.top = (_xy.y - oy) + 'px'; }
-    function _onDgEnd() { dg = false; }
-
-    const body = mkEl('div', {
-      padding: '10px 12px',
-      display: 'flex', flexDirection: 'column', gap: '8px',
-    });
-
-    const botGrid = mkEl('div', {
-      display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '7px',
-    });
-
-    const pBtns = {};
-
-    function addBotCol(id, emoji, label, stateGetter, onToggle, extra) {
-      const col = mkEl('div', {
-        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '5px',
-        background: '#1e1e38', borderRadius: '8px', padding: '8px 6px',
-        border: '1px solid #1d2832',
-      });
-
-      const lbl = mkEl('div', {
-        color: '#e0d8ff', fontSize: '11px', fontWeight: 'bold',
-        textAlign: 'center', lineHeight: '1.3',
-      });
-      lbl.innerHTML = `${emoji}<br>${label}`;
-      col.appendChild(lbl);
-
-      if (extra) col.appendChild(extra);
-
-      const pb = mkPlayBtn(stateGetter, onToggle);
-      col.appendChild(pb.el);
-      botGrid.appendChild(col);
-      pBtns[id] = pb;
-    }
-
-    addBotCol('ssd', '⛏', 'SSD',
-      () => !!dsk.ssd?.enabled,
-      () => dsk.commands['/ssd']()
-    );
-
-    addBotCol('mining', '🪨', 'Mining',
-      () => !!dsk.mining?.enabled,
-      () => dsk.commands['/mining']()
-    );
-
-    const mineInput = mkEl('input', {
-      width: '100%', padding: '3px 5px', borderRadius: '5px',
-      border: '1px solid #3a3a5a', background: '#0b1015',
-      color: '#ddd', fontSize: '9px', boxSizing: 'border-box',
-      outline: 'none',
-    });
-    mineInput.placeholder = 'Nome do alvo...';
-    mineInput.value = dsk.mine?.targetName ?? '';
-    mineInput.oninput = () => { if (dsk.mine) dsk.mine.targetName = mineInput.value.trim(); };
-    mineInput.onfocus = () => mineInput.style.borderColor = '#7289DA';
-    mineInput.onblur  = () => mineInput.style.borderColor = '#3a3a5a';
-
-    addBotCol('mine', '🎯', 'Mine Bot',
-      () => !!dsk.mine?.enabled,
-      () => dsk.commands['/mine'](mineInput.value.trim() || (dsk.mine?.targetName ?? '')),
-      mineInput
-    );
-
-    body.appendChild(botGrid);
-
-    const statusBox = mkEl('div', {
-      background: '#0a0e12', borderRadius: '8px', padding: '7px 10px',
-      display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px 12px',
-      border: '1px solid #2a2a3a',
-    });
-
-    const STATUS_ROWS = [
-      ['mh-wp',    'WP: -'],
-      ['mh-rep',   'Rep: -'],
-      ['mh-needs', 'Repair: não'],
-      ['mh-hp',    'HP: -'],
-      ['mh-hunger','Fome: -'],
-      ['mh-mob',   'Mob: -'],
-      ['mh-rock',  'Rock: -'],
-      ['mh-pick',  'Pick: -'],
-    ];
-
-    STATUS_ROWS.forEach(([id, txt]) => {
-      const e = mkEl('div', {
-        color: '#8fa3b3', fontSize: '10px',
-        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-      }, txt);
-      e.id = id;
-      statusBox.appendChild(e);
-    });
-    body.appendChild(statusBox);
-
-    const sep = (text) => {
-      const d = mkEl('div', {
-        display: 'flex', alignItems: 'center', gap: '6px',
-        color: '#2c3a46', fontSize: '9px', letterSpacing: '1px',
-      }, '');
-      const l = mkEl('div', { flex: '1', height: '1px', background: '#1d2832' });
-      const r = mkEl('div', { flex: '1', height: '1px', background: '#1d2832' });
-      d.appendChild(l);
-      d.appendChild(mkEl('span', { color: '#555', fontSize: '9px', whiteSpace: 'nowrap' }, text));
-      d.appendChild(r);
-      return d;
-    };
-
-    body.appendChild(sep('⚙ SSD / MINING CONFIG'));
-
-    const cfgRow = mkEl('div', {
-      display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap',
-    });
-
-    cfgRow.appendChild(mkEl('span', { color: '#7890a0', fontSize: '10px' }, 'Alvo:'));
-    const _modes = ['shiny', 'stone', 'both'];
-    const ssdModeBtn = mkBtn(dsk.ssd?.targetMode ?? 'shiny', '#00bfff', () => {
-      const i = _modes.indexOf(dsk.ssd?.targetMode ?? 'shiny');
-      if (dsk.ssd) dsk.ssd.targetMode = _modes[(i + 1) % _modes.length];
-      ssdModeBtn.textContent = dsk.ssd?.targetMode ?? 'shiny';
-      dsk.localMsg(`SSD alvo: ${dsk.ssd?.targetMode}`, '#0ff');
-    });
-    cfgRow.appendChild(ssdModeBtn);
-
-    cfgRow.appendChild(mkEl('span', { color: '#7890a0', fontSize: '10px' }, 'Reparo:'));
-    const repBtn = mkBtn(dsk.ssd?.repairInPlace ? 'in-place' : 'fixo', '#8fa3b3', () => {
-      if (dsk.ssd) dsk.ssd.repairInPlace = !dsk.ssd.repairInPlace;
-      repBtn.textContent = dsk.ssd?.repairInPlace ? 'in-place' : 'fixo';
-      dsk.localMsg(`SSD reparo: ${repBtn.textContent}`, '#0ff');
-    });
-    cfgRow.appendChild(repBtn);
-    body.appendChild(cfgRow);
-
-    const voltasRow = mkEl('div', {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-    });
-    voltasRow.appendChild(mkEl('span', { color: '#7890a0', fontSize: '10px' }, 'Voltas p/ reparar:'));
-
-    const vWrap = mkEl('div', { display: 'flex', alignItems: 'center', gap: '5px' });
-    const voltasVal = mkEl('span', {
-      color: '#01ffe6', fontSize: '12px', fontWeight: 'bold',
-      minWidth: '24px', textAlign: 'center',
-    }, String(window.wcaveRepVoltas ?? 3));
-
-    vWrap.appendChild(mkSmBtn('−', () => {
-      window.wcaveRepVoltas = Math.max(1, (window.wcaveRepVoltas ?? 3) - 1);
-      voltasVal.textContent = String(window.wcaveRepVoltas);
-    }));
-    vWrap.appendChild(voltasVal);
-    vWrap.appendChild(mkSmBtn('+', () => {
-      window.wcaveRepVoltas = (window.wcaveRepVoltas ?? 3) + 1;
-      voltasVal.textContent = String(window.wcaveRepVoltas);
-    }));
-    voltasRow.appendChild(vWrap);
-    body.appendChild(voltasRow);
-
-    const actRow = mkEl('div', { display: 'flex', gap: '6px' });
-    actRow.appendChild(mkBtn('↺ Reset WP', '#01ffe6', () => {
-      xTemp[70] = undefined;
-      window.WCPosListX = new Array(250).fill(0);
-      window.WCPosListY = new Array(250).fill(0);
-      window.RepTimer = 0; window.xNeedsRep = false;
-      dsk.localMsg('Mine Hub: WP resetado!', '#ff0');
-    }, { flex: '1' }));
-    actRow.appendChild(mkBtn('🔧 Forçar Rep', '#00bfff', () => {
-      window.xNeedsRep = true;
-      dsk.localMsg('Mine Hub: reparo forçado!', '#0cf');
-    }, { flex: '1' }));
-    body.appendChild(actRow);
-
-    const modoRow = mkEl('div', { display: 'flex', alignItems: 'center', justifyContent: 'space-between' });
-    modoRow.appendChild(mkEl('span', { color: '#7890a0', fontSize: '10px' }, 'Reparo do Mining:'));
-    const modoBtn = mkBtn('', '#01ffe6', () => {
-      mineConfig.modo = mineConfig.modo === 'fixo' ? 'normal' : 'fixo';
-      localStorage.setItem('dsk_mine_modo', mineConfig.modo);
-      updMineRep();
-      dsk.localMsg(`Mining: reparo ${mineConfig.modo === 'fixo' ? 'no local fixo' : 'normal (onde estiver)'}`, '#0ff');
-    });
-    modoRow.appendChild(modoBtn);
-    body.appendChild(modoRow);
-
-    const locRow = mkEl('div', { display: 'flex', alignItems: 'center', gap: '6px' });
-    const locVal = mkEl('span', { color: '#8fa3b3', fontSize: '10px', flex: '1' });
-    locRow.appendChild(locVal);
-    locRow.appendChild(mkBtn('📍 Marcar aqui', '#2ee6a6', () => {
-      if (!myself) return;
-      mineConfig.local = { x: myself.x, y: myself.y };
-      localStorage.setItem('dsk_mine_local', JSON.stringify(mineConfig.local));
-      updMineRep();
-      dsk.localMsg(`Mining: local de reparo salvo em (${myself.x}, ${myself.y})`, '#5f5');
-    }));
-    locRow.appendChild(mkBtn('✕', '#8fa3b3', () => {
-      mineConfig.local = null;
-      localStorage.removeItem('dsk_mine_local');
-      updMineRep();
-    }));
-    body.appendChild(locRow);
-
-    const genteBtn = mkBtn('', '#ffb36b', () => {
-      mineConfig.semGente = !mineConfig.semGente;
-      localStorage.setItem('dsk_mine_semgente', mineConfig.semGente ? '1' : '0');
-      updMineRep();
-    }, { width: '100%', textAlign: 'left' });
-    body.appendChild(genteBtn);
-
-    const espRow = mkEl('div', { display: 'flex', alignItems: 'center', justifyContent: 'space-between' });
-    espRow.appendChild(mkEl('span', { color: '#7890a0', fontSize: '10px' }, 'Esperar depois que o jogador sai:'));
-    const espWrap = mkEl('div', { display: 'flex', alignItems: 'center', gap: '5px' });
-    const espVal = mkEl('span', { color: '#01ffe6', fontSize: '12px', fontWeight: 'bold', minWidth: '34px', textAlign: 'center' });
-    const mudaEsp = d => {
-      mineConfig.espera = Math.max(5, Math.min(600, mineConfig.espera + d));
-      localStorage.setItem('dsk_mine_espera', String(mineConfig.espera));
-      updMineRep();
-    };
-    espWrap.appendChild(mkSmBtn('−', () => mudaEsp(-5)));
-    espWrap.appendChild(espVal);
-    espWrap.appendChild(mkSmBtn('+', () => mudaEsp(5)));
-    espRow.appendChild(espWrap);
-    body.appendChild(espRow);
-
-    function updMineRep() {
-      const fixo = mineConfig.modo === 'fixo';
-      modoBtn.textContent = fixo ? '📍 Local fixo' : '🔧 Normal';
-      locRow.style.display = fixo ? 'flex' : 'none';
-      locVal.textContent = mineConfig.local ? `Local: (${mineConfig.local.x}, ${mineConfig.local.y})` : 'Sem local: vai reparar onde estiver';
-      locVal.style.color = mineConfig.local ? '#01ffe6' : '#ffb36b';
-      genteBtn.textContent = `${mineConfig.semGente ? '✅' : '⬜'} Só reparar sem gente na tela`;
-      espRow.style.display = mineConfig.semGente ? 'flex' : 'none';
-      espVal.textContent = `${mineConfig.espera}s`;
-    }
-    updMineRep();
-
-    body.appendChild(sep('🎒 LOOT TRACKER'));
-
-    const lootHdr = mkEl('div', {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-    });
-
-    const lootTitleEl = mkEl('span', {
-      color: '#8fa3b3', fontSize: '10px',
-    }, `🎒 ${mineHubLoot.total} itens coletados`);
-    lootTitleEl.id = 'mh-loot-title';
-
-    const lootBtnRow = mkEl('div', { display: 'flex', gap: '5px' });
-
-    let lootToggleBtn;
-    const updLootToggle = () => {
-      const on = mineHubLoot.enabled;
-      lootToggleBtn.textContent       = on ? '⏹ Stop' : '▶ Track';
-      lootToggleBtn.style.borderColor = on ? '#ff5c7a' : '#2ee6a6';
-      lootToggleBtn.style.color       = on ? '#ff5c7a' : '#2ee6a6';
-    };
-    lootToggleBtn = mkBtn('▶ Track', '#2ee6a6', () => {
-      mineHubLoot.enabled ? mineHubLoot.stop() : mineHubLoot.start();
-      updLootToggle();
-    }, { padding: '3px 8px' });
-
-    const lootClear = mkBtn('🗑 Reset', '#ff5c7a', () => {
-      mineHubLoot.reset(); redrawLoot();
-    }, { padding: '3px 8px' });
-
-    lootBtnRow.appendChild(lootToggleBtn);
-    lootBtnRow.appendChild(lootClear);
-    lootHdr.appendChild(lootTitleEl);
-    lootHdr.appendChild(lootBtnRow);
-    body.appendChild(lootHdr);
-
-    lootListEl = mkEl('div', {
-      maxHeight: '135px', overflowY: 'auto',
-      background: '#0a0e12', borderRadius: '7px', padding: '4px 5px',
-      border: '1px solid #2a2a3a',
-    });
-
-    lootListEl.style.cssText += `
-      scrollbar-width: thin;
-      scrollbar-color: #3a3a5a #0a0e12;
-    `;
-
-    body.appendChild(lootListEl);
-    redrawLoot();
-
-    ticker = setInterval(() => {
-      if (!panel) return;
-
-      Object.values(pBtns).forEach(pb => pb.upd());
-
-      if (document.activeElement !== mineInput) {
-        mineInput.value = dsk.mine?.targetName ?? '';
-      }
-
-      const $ = id => document.getElementById(id);
-      const s = (id, v) => { const e = $(id); if (e) e.textContent = v; };
-      const needColor = window.xNeedsRep ? '#ff6b6b' : '#6bff9e';
-
-      s('mh-wp',    `WP: ${xTemp[70] ?? 0}/${xTemp[71] ?? '-'}`);
-      s('mh-rep',   `Rep: ${window.RepTimer ?? 0}/${window.wcaveRepVoltas ?? 3}`);
-      s('mh-needs', window.xNeedsRep ? 'Repair: ⚠ SIM' : 'Repair: não');
-      s('mh-hp',    `HP: ${hp_status?.val?.toFixed(0) ?? '-'}%`);
-      s('mh-hunger',`Fome: ${hunger_status?.val?.toFixed(0) ?? '-'}%`);
-      s('mh-mob',   `Mob: ${xTemp[13]?.name ?? '-'}`);
-      s('mh-rock',  `Rock: ${xTemp[19] ?? '-'}`);
-      s('mh-pick',  `Pick ID: ${window.xWCID4 ?? '-'}`);
-
-      const needEl = $('mh-needs');
-      if (needEl) needEl.style.color = needColor;
-
-      ssdModeBtn.textContent = dsk.ssd?.targetMode ?? 'shiny';
-      repBtn.textContent     = dsk.ssd?.repairInPlace ? 'in-place' : 'fixo';
-      voltasVal.textContent  = String(window.wcaveRepVoltas ?? 3);
-      updLootToggle();
-
-      const lt = $('mh-loot-title');
-      if (lt) lt.textContent = `${mineHubLoot.total} itens coletados`;
-
-      if (mineHubLoot._dirty) redrawLoot();
-
-    }, 500);
-
-    panel.appendChild(hdr);
-    panel.appendChild(body);
-    document.body.appendChild(panel);
-
-  }
-
-  function removePanel() {
-    clearInterval(ticker);
-    ticker     = null;
-    lootListEl = null;
-    if (panel) { panel.remove(); panel = null; }
-  }
-
-  dsk.setCmd('/minehub', () => {
-    if (panel) { removePanel(); dsk.localMsg('Mine Hub: Fechado', '#f55'); }
-    else       { createPanel(); dsk.localMsg('Mine Hub: Aberto',  '#5f5'); }
-  });
-
-  dsk.setCmd('/miningconfig', () => dsk.commands['/minehub']());
-
-})();
-
-(function () {
-  let ltPanel = null;
-
-  const ltm = {
-    get visible() { return !!ltPanel; },
-    set visible(v) { if (!v && ltPanel) removePanel(); else if (v && !ltPanel) createPanel(); },
+function skListaLoot(el, lista, titulo) {
+  mineHubLoot._dirty = false;
+  if (titulo) titulo.textContent = `${mineHubLoot.total} itens juntados`;
+  const itens = Object.values(mineHubLoot.items).sort((a, b) => b.count - a.count);
+  if (!itens.length) { lista.replaceChildren(el('div', 'p-info', 'Nada juntado ainda.')); return; }
+  lista.replaceChildren(...itens.map(({ name, count }) => {
+    const l = el('div', 'p-lin'); l.style.minHeight = '24px';
+    const n = el('span', null, name);
+    const q = el('span', 'p-val', `${count}`);
+    l.append(n, q);
+    return l;
+  }));
+}
+dsk.minePainel = skMiniPainel('skymer-minepainel', 'Mineração', 'picareta', (corpo, el) => {
+  const bots = el('div');
+  bots.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px';
+  const ligaveis = [];
+  const botao = (nome, ligado, alternar) => {
+    const b = el('button', 'p-b');
+    b.style.cssText = 'height:auto;min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px';
+    const t = el('span', null, nome), st = el('span', 'p-info'); st.style.fontSize = '11px';
+    b.append(t, st);
+    b.onclick = () => { alternar(); setTimeout(atualizar, 150); };
+    ligaveis.push(() => { const on = !!ligado(); b.classList.toggle('sel', on); st.textContent = on ? 'ligado' : 'desligado'; });
+    bots.append(b);
   };
-  dsk.lootTrackerManager = ltm;
+  const inAlvo = el('input'); inAlvo.type = 'text'; inAlvo.placeholder = 'nome da pedra'; inAlvo.style.cssText = 'width:100%;text-align:left';
+  inAlvo.value = dsk.mine?.targetName ?? '';
+  inAlvo.oninput = () => { if (dsk.mine) dsk.mine.targetName = inAlvo.value.trim(); };
+  botao('SSD', () => dsk.ssd?.enabled, () => dsk.commands['/ssd']());
+  botao('Mining', () => dsk.mining?.enabled, () => dsk.commands['/mining']());
+  botao('Uma pedra', () => dsk.mine?.enabled, () => dsk.commands['/mine'](inAlvo.value.trim() || (dsk.mine?.targetName ?? '')));
+  const linAlvo = el('div', 'p-lin'); linAlvo.append(el('span', null, 'Pedra do "Uma pedra"'));
+  const cxAlvo = el('div'); cxAlvo.style.cssText = 'display:flex;flex-direction:column;gap:6px'; cxAlvo.append(linAlvo, inAlvo);
 
-  function mkEl(tag, css, text) {
-    const e = document.createElement(tag);
-    if (css)  Object.assign(e.style, css);
-    if (text !== undefined) e.textContent = text;
-    return e;
-  }
-
-  function renderLootList(listEl, titleEl) {
-    listEl.innerHTML = '';
-    mineHubLoot._dirty = false;
-
-    if (titleEl) titleEl.textContent = '🎒 ' + mineHubLoot.total + ' itens coletados';
-
-    const entries = Object.values(mineHubLoot.items).sort((a, b) => b.count - a.count);
-
-    if (!entries.length) {
-      listEl.appendChild(mkEl('div', {
-        color: '#2c3a46', fontSize: '10px', padding: '8px',
-        textAlign: 'center', fontStyle: 'italic',
-      }, 'Nenhum item coletado ainda...'));
-      return;
-    }
-
-    entries.forEach(({ name, count }) => {
-      const row = mkEl('div', {
-        display: 'flex', justifyContent: 'space-between',
-        alignItems: 'center', padding: '3px 6px', borderRadius: '4px',
-      });
-      row.onmouseenter = () => row.style.background = '#1a232b';
-      row.onmouseleave = () => row.style.background = 'transparent';
-      row.appendChild(mkEl('span', { color: '#c8c8e0', fontSize: '10px' }, name));
-      row.appendChild(mkEl('span', {
-        color: '#01ffe6', fontSize: '10px', fontWeight: 'bold',
-        background: '#2a2010', padding: '1px 6px',
-        borderRadius: '10px', border: '1px solid #4a3a10',
-      }, '×' + count));
-      listEl.appendChild(row);
-    });
-  }
-
-  function createPanel() {
-    if (ltPanel) { removePanel(); return; }
-
-    ltPanel = mkEl('div', {
-      position: 'fixed', top: '80px', left: '50%',
-      transform: 'translateX(-50%)', width: '280px',
-      background: '#0f151b', border: '1px solid #3a3a5a',
-      borderRadius: '12px', boxShadow: '0 12px 40px rgba(0,0,0,.8)',
-      zIndex: '99997', fontFamily: '"Segoe UI", Verdana, sans-serif', userSelect: 'none',
-      display: 'flex', flexDirection: 'column',
-    });
-
-    const header = mkEl('div', {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '9px 12px',
-      background: 'linear-gradient(90deg, #1e1e3a, #252545)',
-      borderRadius: '12px 12px 0 0',
-      cursor: 'move', borderBottom: '1px solid #3a3a5a',
-    });
-    const hLeft = mkEl('div', { display: 'flex', alignItems: 'center', gap: '8px' });
-    hLeft.appendChild(mkEl('span', { fontSize: '14px' }, '🎒'));
-    hLeft.appendChild(mkEl('span', { color: '#01ffe6', fontWeight: 'bold', fontSize: '13px' }, 'Loot Tracker'));
-    const closeBtn = mkEl('button', {
-      background: 'none', border: '1px solid #2c3a46', color: '#888',
-      cursor: 'pointer', fontSize: '12px', padding: '2px 7px', borderRadius: '4px',
-    }, '✕');
-    closeBtn.onmouseenter = () => { closeBtn.style.borderColor = '#f55'; closeBtn.style.color = '#f55'; };
-    closeBtn.onmouseleave = () => { closeBtn.style.borderColor = '#2c3a46'; closeBtn.style.color = '#888'; };
-    closeBtn.onclick = removePanel;
-    header.appendChild(hLeft); header.appendChild(closeBtn);
-
-    let dragging = false, ox = 0, oy = 0;
-    header.addEventListener('mousedown', _startDrag);
-    header.addEventListener('touchstart', _startDrag, { passive: false });
-    function _startDrag(e) {
-      if (e.target === closeBtn) return;
-      e.preventDefault(); dragging = true;
-      const _xy = _getXY(e);
-      ox = _xy.x - ltPanel.getBoundingClientRect().left;
-      oy = _xy.y - ltPanel.getBoundingClientRect().top;
-      ltPanel.style.transform = 'none';
-    }
-    const _mvFn = e => { if (!dragging) return; const _xy = _getXY(e); ltPanel.style.left = (_xy.x - ox) + 'px'; ltPanel.style.top = (_xy.y - oy) + 'px'; };
-    const _upFn = () => { dragging = false; };
-    window.addEventListener('mousemove', _mvFn);
-    window.addEventListener('touchmove', _mvFn, { passive: false });
-    window.addEventListener('mouseup', _upFn);
-    window.addEventListener('touchend', _upFn);
-
-    const body = mkEl('div', { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '8px' });
-
-    const ctrlRow = mkEl('div', { display: 'flex', alignItems: 'center', justifyContent: 'space-between' });
-    const titleEl = mkEl('span', { color: '#8fa3b3', fontSize: '10px' }, '🎒 ' + mineHubLoot.total + ' itens coletados');
-    const btnRow  = mkEl('div', { display: 'flex', gap: '5px' });
-
-    let trackBtn;
-    const updTrack = () => {
-      const on = mineHubLoot.enabled;
-      trackBtn.textContent       = on ? '⏹ Pausar' : '▶ Iniciar';
-      trackBtn.style.borderColor = on ? '#ff5c7a' : '#2ee6a6';
-      trackBtn.style.color       = on ? '#ff5c7a' : '#2ee6a6';
-    };
-    trackBtn = mkEl('button', {
-      padding: '3px 10px', borderRadius: '6px',
-      border: '1px solid #2ee6a6', background: '#0f151b',
-      color: '#2ee6a6', cursor: 'pointer', fontSize: '10px',
-    }, '▶ Iniciar');
-    trackBtn.onmouseenter = () => trackBtn.style.background = '#1b242d';
-    trackBtn.onmouseleave = () => trackBtn.style.background = '#0f151b';
-    trackBtn.onclick = () => { mineHubLoot.enabled ? mineHubLoot.stop() : mineHubLoot.start(); updTrack(); };
-    updTrack();
-
-    const resetBtn = mkEl('button', {
-      padding: '3px 10px', borderRadius: '6px',
-      border: '1px solid #ff5c7a', background: '#0f151b',
-      color: '#ff5c7a', cursor: 'pointer', fontSize: '10px',
-    }, '🗑 Reset');
-    resetBtn.onmouseenter = () => resetBtn.style.background = '#1b242d';
-    resetBtn.onmouseleave = () => resetBtn.style.background = '#0f151b';
-    resetBtn.onclick = () => { mineHubLoot.reset(); renderLootList(listEl, titleEl); updTrack(); };
-
-    btnRow.appendChild(trackBtn); btnRow.appendChild(resetBtn);
-    ctrlRow.appendChild(titleEl); ctrlRow.appendChild(btnRow);
-    body.appendChild(ctrlRow);
-
-    const listEl = mkEl('div', {
-      maxHeight: '300px', overflowY: 'auto',
-      background: '#0a0e12', borderRadius: '7px', padding: '4px 5px',
-      border: '1px solid #2a2a3a',
-    });
-    renderLootList(listEl, titleEl);
-    body.appendChild(listEl);
-
-    ltPanel.appendChild(header);
-    ltPanel.appendChild(body);
-    document.body.appendChild(ltPanel);
-
-    const _ticker = setInterval(() => {
-      if (!ltPanel) { clearInterval(_ticker); return; }
-      if (mineHubLoot._dirty) renderLootList(listEl, titleEl);
-      updTrack();
-    }, 500);
-  }
-
-  function removePanel() {
-    if (ltPanel) { ltPanel.remove(); ltPanel = null; }
-  }
-
-  dsk.setCmd('/loottracker', () => {
-    if (ltPanel) { removePanel(); dsk.localMsg('Loot Tracker: Fechado', '#f55'); }
-    else         { createPanel(); dsk.localMsg('Loot Tracker: Aberto', '#5f5'); }
+  const cxSt = el('div', 'p-caixa');
+  const grade = el('div'); grade.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px 14px';
+  const vals = {};
+  [['rota', 'Ponto da rota'], ['voltas', 'Voltas'], ['ferramenta', 'Ferramenta'], ['vida', 'Vida'], ['fome', 'Fome'], ['alvo', 'Alvo'], ['pedra', 'Pedra'], ['pica', 'Picareta']].forEach(([k, r]) => {
+    const w = el('div'); w.style.cssText = 'display:flex;flex-direction:column;gap:2px;min-width:0';
+    const l = el('span', 'p-info', r); l.style.fontSize = '11px';
+    const v = el('span', 'p-val', '–'); v.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    w.append(l, v); vals[k] = v; grade.append(w);
   });
-})();
+  cxSt.append(grade);
+
+  const cxSsd = el('div', 'p-caixa');
+  cxSsd.append(el('div', 'p-info', 'SSD'));
+  const linModo = el('div', 'p-btns');
+  const modos = [['shiny', 'Shiny'], ['stone', 'Stone'], ['both', 'As duas']].map(([m, t]) => {
+    const b = el('button', 'p-b', t); b.style.flex = '1';
+    b.onclick = () => { if (dsk.ssd) dsk.ssd.targetMode = m; atualizar(); };
+    linModo.append(b); return [m, b];
+  });
+  const linRepSsd = el('div', 'p-lin');
+  const rFixo = el('button', 'p-b', 'Ponto fixo'), rAqui = el('button', 'p-b', 'Onde estiver');
+  rFixo.onclick = () => { if (dsk.ssd) dsk.ssd.repairInPlace = false; atualizar(); };
+  rAqui.onclick = () => { if (dsk.ssd) dsk.ssd.repairInPlace = true; atualizar(); };
+  linRepSsd.append(el('span', null, 'Consertar em'), rFixo, rAqui);
+  const linVoltas = el('div', 'p-lin');
+  const vVoltas = el('span', 'p-val'); vVoltas.style.cssText = 'min-width:22px;text-align:center';
+  const vMenos = el('button', 'p-b', '−'), vMais = el('button', 'p-b', '+');
+  vMenos.onclick = () => { window.wcaveRepVoltas = Math.max(1, (window.wcaveRepVoltas ?? 3) - 1); atualizar(); };
+  vMais.onclick = () => { window.wcaveRepVoltas = (window.wcaveRepVoltas ?? 3) + 1; atualizar(); };
+  linVoltas.append(el('span', null, 'Voltas até consertar'), vMenos, vVoltas, vMais);
+  const acoes = el('div', 'p-btns');
+  const recomecar = el('button', 'p-b', 'Recomeçar rota'), consertar = el('button', 'p-b', 'Consertar agora');
+  recomecar.style.flex = consertar.style.flex = '1';
+  recomecar.onclick = () => { xTemp[70] = undefined; window.WCPosListX = new Array(250).fill(0); window.WCPosListY = new Array(250).fill(0); window.RepTimer = 0; window.xNeedsRep = false; dsk.localMsg('Mineração: rota volta para o primeiro ponto', '#9cf'); };
+  consertar.onclick = () => { window.xNeedsRep = true; dsk.localMsg('Mineração: vai consertar agora', '#9cf'); };
+  acoes.append(recomecar, consertar);
+  cxSsd.append(linModo, linRepSsd, linVoltas, acoes);
+
+  const cxMin = el('div', 'p-caixa');
+  cxMin.append(el('div', 'p-info', 'Conserto do Mining'));
+  const linMinModo = el('div', 'p-btns');
+  const mNormal = el('button', 'p-b', 'Onde estiver'), mFixo = el('button', 'p-b', 'Lugar marcado');
+  mNormal.style.flex = mFixo.style.flex = '1';
+  const salvarModo = m => { mineConfig.modo = m; localStorage.setItem('dsk_mine_modo', m); atualizar(); };
+  mNormal.onclick = () => salvarModo('normal');
+  mFixo.onclick = () => salvarModo('fixo');
+  linMinModo.append(mNormal, mFixo);
+  const linLocal = el('div', 'p-lin');
+  const vLocal = el('span', 'p-info'); vLocal.style.flex = '1';
+  const marcar = el('button', 'p-b', 'Marcar aqui');
+  marcar.onclick = () => { if (!skNoJogo()) return; mineConfig.local = { x: myself.x, y: myself.y }; localStorage.setItem('dsk_mine_local', JSON.stringify(mineConfig.local)); atualizar(); };
+  const desmarcar = el('button', 'p-b'); desmarcar.innerHTML = SK.icone('x', 14); desmarcar.style.padding = '0 8px'; desmarcar.title = 'Tirar o lugar';
+  desmarcar.onclick = () => { mineConfig.local = null; localStorage.removeItem('dsk_mine_local'); atualizar(); };
+  linLocal.append(vLocal, marcar, desmarcar);
+  const linGente = el('div', 'p-lin');
+  const bGente = el('button', 'p-b');
+  bGente.onclick = () => { mineConfig.semGente = !mineConfig.semGente; localStorage.setItem('dsk_mine_semgente', mineConfig.semGente ? '1' : '0'); atualizar(); };
+  linGente.append(el('span', null, 'Só consertar sem ninguém por perto'), bGente);
+  const linEsp = el('div', 'p-lin');
+  const vEsp = el('span', 'p-val'); vEsp.style.cssText = 'min-width:40px;text-align:center';
+  const eMenos = el('button', 'p-b', '−'), eMais = el('button', 'p-b', '+');
+  const mudaEsp = d => { mineConfig.espera = Math.max(5, Math.min(600, mineConfig.espera + d)); localStorage.setItem('dsk_mine_espera', String(mineConfig.espera)); atualizar(); };
+  eMenos.onclick = () => mudaEsp(-5); eMais.onclick = () => mudaEsp(5);
+  linEsp.append(el('span', null, 'Esperar depois que a pessoa sai'), eMenos, vEsp, eMais);
+  cxMin.append(linMinModo, linLocal, linGente, linEsp);
+
+  const cxLoot = el('div', 'p-caixa');
+  const linLoot = el('div', 'p-lin');
+  const tLoot = el('span');
+  const bLoot = el('button', 'p-b');
+  bLoot.onclick = () => { mineHubLoot.enabled ? mineHubLoot.stop() : mineHubLoot.start(); atualizar(); };
+  const zLoot = el('button', 'p-b', 'Zerar');
+  zLoot.onclick = () => { mineHubLoot.reset(); skListaLoot(el, listaLoot, tLoot); };
+  linLoot.append(tLoot, bLoot, zLoot);
+  const listaLoot = el('div'); listaLoot.style.cssText = 'display:flex;flex-direction:column;max-height:160px;overflow-y:auto';
+  cxLoot.append(linLoot, listaLoot);
+  skListaLoot(el, listaLoot, tLoot);
+
+  corpo.append(bots, cxAlvo, cxSt, cxSsd, cxMin, cxLoot);
+  function atualizar() {
+    ligaveis.forEach(f => f());
+    if (document.activeElement !== inAlvo) inAlvo.value = dsk.mine?.targetName ?? '';
+    const d = {
+      rota: `${xTemp[70] ?? 0} de ${xTemp[71] ?? '–'}`,
+      voltas: `${window.RepTimer ?? 0} de ${window.wcaveRepVoltas ?? 3}`,
+      ferramenta: window.xNeedsRep ? 'Consertando' : 'Em ordem',
+      vida: `${hp_status?.val?.toFixed(0) ?? '–'}%`,
+      fome: `${hunger_status?.val?.toFixed(0) ?? '–'}%`,
+      alvo: xTemp[13]?.name ?? 'nenhum',
+      pedra: xTemp[19] ?? '–',
+      pica: window.xWCID4 ?? '–',
+    };
+    for (const k in vals) { const t = String(d[k]); if (vals[k].textContent !== t) vals[k].textContent = t; }
+    vals.ferramenta.style.color = window.xNeedsRep ? 'var(--sk-warn)' : '';
+    modos.forEach(([m, b]) => b.classList.toggle('sel', (dsk.ssd?.targetMode ?? 'shiny') === m));
+    rFixo.classList.toggle('sel', !dsk.ssd?.repairInPlace); rAqui.classList.toggle('sel', !!dsk.ssd?.repairInPlace);
+    vVoltas.textContent = String(window.wcaveRepVoltas ?? 3);
+    const fixo = mineConfig.modo === 'fixo';
+    mNormal.classList.toggle('sel', !fixo); mFixo.classList.toggle('sel', fixo);
+    linLocal.style.display = fixo ? '' : 'none';
+    vLocal.textContent = mineConfig.local ? `Lugar: ${mineConfig.local.x}, ${mineConfig.local.y}` : 'Sem lugar: conserta onde estiver';
+    vLocal.classList.toggle('ruim', !mineConfig.local);
+    bGente.textContent = mineConfig.semGente ? 'Sim' : 'Não'; bGente.classList.toggle('sel', !!mineConfig.semGente);
+    linEsp.style.display = mineConfig.semGente ? '' : 'none';
+    vEsp.textContent = `${mineConfig.espera}s`;
+    bLoot.textContent = mineHubLoot.enabled ? 'Pausar' : 'Contar'; bLoot.classList.toggle('sel', !!mineHubLoot.enabled);
+    if (mineHubLoot._dirty) skListaLoot(el, listaLoot, tLoot); else tLoot.textContent = `${mineHubLoot.total} itens juntados`;
+  }
+  return atualizar;
+});
+window.minm = skGerente(dsk.minePainel, 'skymer-minepainel');
+dsk.miningManager = window.minm;
+dsk.setCmd('/minehub', () => dsk.minePainel());
+dsk.setCmd('/miningconfig', () => dsk.minePainel());
+
+dsk.lootPainel = skMiniPainel('skymer-lootpainel', 'Itens juntados', 'mochila', (corpo, el) => {
+  const linTopo = el('div', 'p-lin');
+  const titulo = el('span');
+  const bConta = el('button', 'p-b');
+  bConta.onclick = () => { mineHubLoot.enabled ? mineHubLoot.stop() : mineHubLoot.start(); atualizar(); };
+  const bZera = el('button', 'p-b', 'Zerar');
+  bZera.onclick = () => { mineHubLoot.reset(); skListaLoot(el, lista, titulo); atualizar(); };
+  linTopo.append(titulo, bConta, bZera);
+  const cx = el('div', 'p-caixa');
+  const lista = el('div'); lista.style.cssText = 'display:flex;flex-direction:column;max-height:300px;overflow-y:auto';
+  cx.append(lista);
+  corpo.append(linTopo, cx);
+  skListaLoot(el, lista, titulo);
+  function atualizar() {
+    bConta.textContent = mineHubLoot.enabled ? 'Pausar' : 'Contar';
+    bConta.classList.toggle('sel', !!mineHubLoot.enabled);
+    if (mineHubLoot._dirty) skListaLoot(el, lista, titulo); else titulo.textContent = `${mineHubLoot.total} itens juntados`;
+  }
+  return atualizar;
+});
+dsk.lootTrackerManager = skGerente(dsk.lootPainel, 'skymer-lootpainel');
+dsk.setCmd('/loottracker', () => dsk.lootPainel());
 
 window.rotationConfig = window.rotationConfig ?? {
   cookLevel:   40,
@@ -11685,7 +10034,7 @@ async function rotRun() {
     dsk.rotation.step  = 'cook';
     dsk.rotation.phase = 'nav';
 
-    dsk.localMsg('Rotation → indo para Cook...', '#0ff');
+    dsk.localMsg('Rotation: indo para Cook...', '#0ff');
     await rotMoveTo(rotationConfig.pos.cook.x, rotationConfig.pos.cook.y);
 
     dsk.rotation.phase = 'bot';
@@ -11696,7 +10045,7 @@ async function rotRun() {
         skillLevel = 0;
     dsk.cooking.estado = {};
     dsk.cooking.enabled = true;
-    dsk.localMsg(`Rotation → Cook até nível ${currentLevel}`, '#5f5');
+    dsk.localMsg(`Rotation: Cook até nível ${currentLevel}`, '#5f5');
 
     (async () => {
       while (dsk.cooking.enabled && dsk.rotation.enabled) {
@@ -11711,7 +10060,7 @@ async function rotRun() {
     dsk.rotation.phase = 'cleanup';
     dsk.cooking.enabled = false;
         skillLevel = 0;
-    dsk.localMsg('Rotation → Cook pronto! Dropando...', '#ff0');
+    dsk.localMsg('Rotation: Cook pronto! Dropando...', '#ff0');
     await xDelay(500);
     for (const slot of [1, 2, 3]) {
       if (inv[slot - 1]?.sprite) { xDoDropSlot(0, slot); await xDelay(300); }
@@ -11725,12 +10074,12 @@ async function rotRun() {
     dsk.rotation.step  = 'smelt';
     dsk.rotation.phase = 'nav';
 
-    dsk.localMsg('Rotation → indo para Smelt...', '#0ff');
+    dsk.localMsg('Rotation: indo para Smelt...', '#0ff');
     await rotMoveTo(rotationConfig.pos.smelt.x, rotationConfig.pos.smelt.y);
 
     for (const id of [539, 538]) {
       if (xGetSlotByID(id) !== undefined) {
-        dsk.localMsg('Rotation → dropando minério pego por engano', '#ff0');
+        dsk.localMsg('Rotation: dropando minério pego por engano', '#ff0');
         await xDoDropByID(99, id);
         await xDelay(300);
       }
@@ -11744,7 +10093,7 @@ async function rotRun() {
         skillLevel = 0;
     dsk.smelting.estado = {};
     dsk.smelting.enabled = true;
-    dsk.localMsg(`Rotation → Smelt até nível ${currentLevel}`, '#5f5');
+    dsk.localMsg(`Rotation: Smelt até nível ${currentLevel}`, '#5f5');
 
     (async () => {
       while (dsk.smelting.enabled && dsk.rotation.enabled) {
@@ -11759,7 +10108,7 @@ async function rotRun() {
     dsk.rotation.phase = 'cleanup';
     dsk.smelting.enabled = false;
         skillLevel = 0;
-    dsk.localMsg('Rotation → Smelt pronto! Dropando...', '#ff0');
+    dsk.localMsg('Rotation: Smelt pronto! Dropando...', '#ff0');
     await xDelay(500);
     for (const slot of [1, 2, 3, 4, 5, 6]) {
       if (inv[slot - 1]?.sprite) { xDoDropSlot(0, slot); await xDelay(300); }
@@ -11773,7 +10122,7 @@ async function rotRun() {
     dsk.rotation.step  = 'sword';
     dsk.rotation.phase = 'nav';
 
-    dsk.localMsg('Rotation → indo buscar espada...', '#0ff');
+    dsk.localMsg('Rotation: indo buscar espada...', '#0ff');
     await rotMoveTo(rotationConfig.pos.sword.x, rotationConfig.pos.sword.y);
     await xDelay(400);
     await xDoPickUp();
@@ -11787,7 +10136,7 @@ async function rotRun() {
     skillName    = 'sword';
         skillLevel = 0;
     dsk.sword.enabled = true;
-    dsk.localMsg(`Rotation → Sword até nível ${currentLevel}`, '#5f5');
+    dsk.localMsg(`Rotation: Sword até nível ${currentLevel}`, '#5f5');
 
     (async () => {
       while (dsk.sword.enabled && dsk.rotation.enabled) {
@@ -11814,7 +10163,7 @@ async function rotRun() {
     dsk.rotation.step  = 'hammer';
     dsk.rotation.phase = 'nav';
 
-    dsk.localMsg('Rotation → indo buscar martelo...', '#0ff');
+    dsk.localMsg('Rotation: indo buscar martelo...', '#0ff');
     await rotMoveTo(rotationConfig.pos.hammer.x, rotationConfig.pos.hammer.y);
     await xDelay(400);
     await xDoPickUp();
@@ -11828,7 +10177,7 @@ async function rotRun() {
     skillName    = 'hammer';
         skillLevel = 0;
     dsk.hammer.enabled = true;
-    dsk.localMsg(`Rotation → Hammer até nível ${currentLevel}`, '#5f5');
+    dsk.localMsg(`Rotation: Hammer até nível ${currentLevel}`, '#5f5');
 
     (async () => {
       while (dsk.hammer.enabled && dsk.rotation.enabled) {
@@ -11857,7 +10206,7 @@ async function rotRun() {
     dsk.rotation.step  = 'armas';
     dsk.rotation.phase = 'nav';
 
-    dsk.localMsg('Rotation → indo buscar armas...', '#0ff');
+    dsk.localMsg('Rotation: indo buscar armas...', '#0ff');
     await rotMoveTo(rotationConfig.pos.armasPick.x, rotationConfig.pos.armasPick.y);
     for (let p = 0; p < 6; p++) { await xDoPickUp(); await xDelay(200); }
     if (inv[0]?.sprite && inv[0].equip === 0) { await xDoUseSlot(0); await xDelay(500); }
@@ -11870,7 +10219,7 @@ async function rotRun() {
     currentLevel = rotationConfig.armasLevel;
         skillLevel = 0;
     dsk.armas.enabled = true;
-    dsk.localMsg(`Rotation → Armas até nível ${currentLevel}`, '#5f5');
+    dsk.localMsg(`Rotation: Armas até nível ${currentLevel}`, '#5f5');
 
     (async () => {
       while (dsk.armas.enabled && dsk.rotation.enabled) {
@@ -11892,7 +10241,7 @@ async function rotRun() {
         skillLevel = 0;
     xDoKeyUp(6);
     await xDelay(500);
-    dsk.localMsg('Rotation → Armas pronto! Dropando slots...', '#ff0');
+    dsk.localMsg('Rotation: Armas pronto! Dropando slots...', '#ff0');
     for (const slot of [1, 2, 3, 4, 5, 6]) {
       if (inv[slot - 1]?.sprite) { xDoDropSlot(0, slot); await xDelay(300); }
     }
@@ -11934,7 +10283,7 @@ async function rotRun() {
         currentLevel = rotationConfig.destruLevel;
         skillLevel = 0;
         dsk.destruction.enabled = true;
-    dsk.localMsg(`Rotation → Destruction até nível ${currentLevel}`, '#5f5');
+    dsk.localMsg(`Rotation: Destruction até nível ${currentLevel}`, '#5f5');
 
     (async () => {
       while (dsk.destruction.enabled && dsk.rotation.enabled) {
@@ -11953,7 +10302,7 @@ async function rotRun() {
   }
 
   if (!dsk.rotation.enabled) return;
-  dsk.localMsg('✅ Rotation: ciclo completo!', '#5f5');
+  dsk.localMsg('Rotation: ciclo completo!', '#5f5');
   dsk.rotation.step  = '-';
   dsk.rotation.phase = '-';
   await xDelay(3000);
@@ -13441,206 +11790,74 @@ dsk.tsc = {
   editSkill: null,
 };
 
-(function () {
-  let tscPanel = null;
-
-  const tscD = {
-    get visible() { return !!tscPanel; },
-    set visible(v) { if (!v && tscPanel) removePanel(); else if (v && !tscPanel) createPanel(); },
-  };
-  dsk.tscDialog = tscD;
-
-  let tscPediu = 0;
-  function renderRows() {
-    if (!tscPanel || !myself) return;
+let tscPediu = 0;
+dsk.tscPainel = skMiniPainel('skymer-tscpainel', 'Ranking de Skills', 'trofeu', (corpo, el) => {
+  const cx = el('div', 'p-caixa');
+  const vChar = el('div', 'p-val');
+  const vTop = el('div', 'p-info');
+  cx.append(vChar, vTop);
+  const lista = el('div');
+  lista.style.cssText = 'display:flex;flex-direction:column;gap:4px';
+  const bRec = el('button', 'p-b', 'Recalcular');
+  bRec.onclick = () => { ultimo = ''; atualizar(); };
+  corpo.append(cx, lista, bRec);
+  let ultimo = '';
+  function atualizar() {
+    if (!skNoJogo()) { vChar.textContent = 'Entre no jogo para calcular.'; vTop.textContent = ''; return; }
     if (!jv.skills || !Object.keys(jv.skills).length) {
-      const t = tscPanel.querySelector('[data-tsc="top"]');
-      if (t) t.textContent = 'Lendo suas skills… (se não aparecer, abra a janela de skills do jogo uma vez)';
+      vChar.textContent = 'Lendo suas skills…';
+      vTop.textContent = 'Se demorar, abra a janela de skills do jogo uma vez.';
       if (Date.now() - tscPediu > 15000) { tscPediu = Date.now(); send({ type: 'c', r: 'sk' }); }
       return;
     }
     const { skills, charLevel } = tscCalculate();
-    const page = dsk.tsc.page, perPage = dsk.tsc.perPage;
-    const total = Math.ceil(skills.length / perPage);
-    const slice = skills.slice(page * perPage, (page + 1) * perPage);
     const top = skills.find(s => s.isTop);
-
-    const q = k => tscPanel.querySelector(`[data-tsc="${k}"]`);
-    const set = (k, v) => { const el = q(k); if (el && el._skV !== v) { el._skV = v; el.textContent = v; } };
-    set('char', `Char Level: ${charLevel}`);
-    set('top',  top ? `Skill mais alta (nível nominal): ${top.name} ${top.nom.toFixed(1)}. Na tabela, "upar até" = nível e % que cada skill precisa alcançar para empatar com ela.` : 'TOP: -');
-    set('page', `${page + 1}/${total || 1}`);
-
-    const tbody = q('tbody');
-    if (!tbody) return;
-    tbody.innerHTML = '';
-    slice.forEach(sk => {
-      const tr = document.createElement('tr');
+    const chave = charLevel + '|' + skills.map(s => s.name + s.level + s.nom.toFixed(1)).join(',');
+    if (chave === ultimo) return;
+    ultimo = chave;
+    vChar.textContent = `Nível do personagem: ${charLevel}`;
+    vTop.textContent = top ? `A mais alta é ${top.name} (${top.nom.toFixed(1)} nominal). Cada linha mostra até onde a skill precisa subir para empatar com ela.` : '';
+    lista.replaceChildren(...skills.map(sk => {
+      const lin = el('div');
+      lin.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:var(--sk-r2);background:var(--sk-elev);border:1px solid var(--sk-borda2)' + (sk.isTop ? ';border-color:rgba(50,230,196,.55)' : '');
+      const nome = el('span', null, sk.name);
+      nome.style.cssText = 'flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:' + (sk.isTop ? 'var(--sk-ac)' : 'var(--sk-t1)');
+      const nv = el('span', 'p-info', `nv ${sk.level} · ${sk.stars} estr.`);
+      nv.style.fontSize = '11px';
       const n = sk.needed;
-      [
-        { t: sk.name.slice(0, 18), c: sk.isTop ? '#01ffe6' : '#ddd' },
-        { t: String(sk.level),     c: '#ddd' },
-        { t: `★${sk.stars}`,       c: '#01ffe6' },
-        { t: sk.nom.toFixed(1),    c: sk.isTop ? '#01ffe6' : '#aaffaa' },
-        { t: sk.isTop ? 'TOP ✓' : `${Math.floor(sk.level + n)} · ${Math.floor(((sk.level + n) % 1) * 100)}%`, c: sk.isTop ? '#44ff44' : (n < 5 ? '#ffff44' : '#ffaaaa') },
-      ].forEach(({ t, c }) => {
-        const td = document.createElement('td');
-        td.textContent = t;
-        Object.assign(td.style, { padding: '3px 5px', fontSize: '10px', color: c, borderBottom: '1px solid #222' });
-        tr.appendChild(td);
-      });
-      tbody.appendChild(tr);
-    });
-
-    const pv = q('prev'), nx = q('next');
-    if (pv) pv.style.opacity = page > 0 ? '1' : '0.3';
-    if (nx) nx.style.opacity = page < total - 1 ? '1' : '0.3';
+      const meta = el('span', 'p-val', sk.isTop ? 'a maior' : `${Math.floor(sk.level + n)} · ${Math.floor(((sk.level + n) % 1) * 100)}%`);
+      meta.style.cssText = 'min-width:62px;text-align:right;color:' + (sk.isTop ? 'var(--sk-ac)' : n < 5 ? 'var(--sk-warn)' : 'var(--sk-t1)');
+      lin.append(nome, nv, meta);
+      return lin;
+    }));
   }
-
-  let _tscTimer = 0;
-  dsk.on('postLoop', () => { if (!tscPanel) return; _tscTimer++; if (_tscTimer % 60 === 0) renderRows(); });
-
-  function createPanel() {
-    if (tscPanel) { removePanel(); return; }
-    tscPanel = document.createElement('div');
-    Object.assign(tscPanel.style, {
-      position: 'fixed', top: '60px', left: '50%', transform: 'translateX(-50%)',
-      width: '340px', background: '#11171d', border: '1px solid #555',
-      borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.7)',
-      zIndex: '99997', fontFamily: '"Segoe UI", Verdana, sans-serif', userSelect: 'none',
-    });
-
-    const header = document.createElement('div');
-    Object.assign(header.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '8px 10px', background: '#1b242d',
-      borderRadius: '10px 10px 0 0', cursor: 'move', borderBottom: '1px solid #2c3a46',
-    });
-    const titleEl = document.createElement('span');
-    titleEl.textContent = '🏆 Top Skill Calculator';
-    Object.assign(titleEl.style, { color: '#01ffe6', fontWeight: 'bold', fontSize: '12px' });
-    const closeBtn = document.createElement('button');
-    closeBtn.textContent = '✕';
-    Object.assign(closeBtn.style, { background: 'none', border: 'none', color: '#aaa', cursor: 'pointer', fontSize: '15px', padding: '0 2px' });
-    closeBtn.onclick = () => { removePanel(); dsk.tsc.enabled = false; };
-    header.appendChild(titleEl); header.appendChild(closeBtn);
-
-    let dragging = false, ox = 0, oy = 0;
-    header.addEventListener('mousedown', _startDrag);
-    header.addEventListener('touchstart', _startDrag, { passive: false });
-    function _startDrag(e) {
-      if (e.target === closeBtn) return;
-      e.preventDefault();
-      dragging = true;
-      const _xy = _getXY(e);
-      ox = _xy.x - tscPanel.getBoundingClientRect().left;
-      oy = _xy.y - tscPanel.getBoundingClientRect().top;
-      tscPanel.style.transform = 'none';
-    }
-    window.addEventListener('mousemove',  _onDragMove);
-    window.addEventListener('touchmove',  _onDragMove, { passive: false });
-    window.addEventListener('mouseup',  _onDragEnd);
-    window.addEventListener('touchend', _onDragEnd);
-    function _onDragMove(e) { if (!dragging) return; const _xy = _getXY(e); tscPanel.style.left = (_xy.x - ox) + 'px'; tscPanel.style.top = (_xy.y - oy) + 'px'; }
-    function _onDragEnd() { dragging = false; }
-
-    const info = document.createElement('div');
-    Object.assign(info.style, { padding: '6px 10px', borderBottom: '1px solid #333' });
-    const charEl = document.createElement('div');
-    charEl.dataset.tsc = 'char'; charEl.textContent = 'Char Level: -';
-    Object.assign(charEl.style, { color: '#88ffff', fontSize: '11px' });
-    const topEl = document.createElement('div');
-    topEl.dataset.tsc = 'top'; topEl.textContent = 'TOP: -';
-    Object.assign(topEl.style, { color: '#01ffe6', fontSize: '11px', marginTop: '2px' });
-    info.appendChild(charEl); info.appendChild(topEl);
-
-    const tableWrap = document.createElement('div');
-    Object.assign(tableWrap.style, { padding: '4px 8px' });
-    const table = document.createElement('table');
-    Object.assign(table.style, { width: '100%', borderCollapse: 'collapse' });
-    const thead = document.createElement('thead');
-    const hRow = document.createElement('tr');
-    ['Skill','Nível','★','Nominal','Upar até'].forEach(t => {
-      const th = document.createElement('th');
-      th.textContent = t;
-      Object.assign(th.style, { textAlign: 'left', fontSize: '9px', color: '#888', padding: '2px 5px', borderBottom: '1px solid #333' });
-      hRow.appendChild(th);
-    });
-    thead.appendChild(hRow);
-    const tbody = document.createElement('tbody');
-    tbody.dataset.tsc = 'tbody';
-    table.appendChild(thead); table.appendChild(tbody);
-    tableWrap.appendChild(table);
-
-    const footer = document.createElement('div');
-    Object.assign(footer.style, { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderTop: '1px solid #333' });
-    const pageEl = document.createElement('span');
-    pageEl.dataset.tsc = 'page'; pageEl.textContent = '1/1';
-    Object.assign(pageEl.style, { color: '#aaa', fontSize: '10px' });
-
-    const btnWrap = document.createElement('div');
-    Object.assign(btnWrap.style, { display: 'flex', gap: '4px' });
-    function mkBtn(txt, key, onclick) {
-      const b = document.createElement('button');
-      b.textContent = txt; b.dataset.tsc = key;
-      Object.assign(b.style, { padding: '3px 8px', borderRadius: '5px', border: '1px solid #555', background: '#0f151b', color: '#fff', cursor: 'pointer', fontSize: '11px' });
-      b.onmouseenter = () => b.style.background = '#26323d';
-      b.onmouseleave = () => b.style.background = '#0f151b';
-      b.onclick = onclick;
-      return b;
-    }
-    const bPrev = mkBtn('<', 'prev', () => { if (dsk.tsc.page > 0) { dsk.tsc.page--; renderRows(); } });
-    const bNext = mkBtn('>', 'next', () => {
-      if (!myself || !jv.skills) return;
-      const { skills } = tscCalculate();
-      const max = Math.ceil(skills.length / dsk.tsc.perPage) - 1;
-      if (dsk.tsc.page < max) { dsk.tsc.page++; renderRows(); }
-    });
-    const bCalc = mkBtn('↺ Recalcular', 'recalc', () => renderRows());
-    Object.assign(bCalc.style, { border: '1px solid #01ffe6', color: '#01ffe6' });
-    btnWrap.appendChild(bPrev); btnWrap.appendChild(bNext); btnWrap.appendChild(bCalc);
-    footer.appendChild(pageEl); footer.appendChild(btnWrap);
-
-    tscPanel.appendChild(header);
-    tscPanel.appendChild(info);
-    tscPanel.appendChild(tableWrap);
-    tscPanel.appendChild(footer);
-    document.body.appendChild(tscPanel);
-    renderRows();
-  }
-
-  function removePanel() { if (tscPanel) { tscPanel.remove(); tscPanel = null; } dsk.tsc.enabled = false; }
-
-  dsk.setCmd('/topskill', () => {
-    dsk.tsc.enabled = !dsk.tsc.enabled;
-    if (dsk.tsc.enabled) {
-      dsk.tsc.page = 0;
-      createPanel();
-      dsk.localMsg('Top Skill Calc: Aberto', '#5f5');
-    } else {
-      removePanel();
-      dsk.localMsg('Top Skill Calc: Fechado', '#f55');
-    }
-  });
-})();
+  return atualizar;
+});
+if (dsk.tsc) Object.defineProperty(dsk.tsc, 'enabled', { get: () => !!document.getElementById('skymer-tscpainel'), set: () => {}, configurable: true });
+dsk.tscDialog = skGerente(dsk.tscPainel, 'skymer-tscpainel');
+dsk.setCmd('/topskill', () => dsk.tscPainel());
 
 dsk.recursos = { enabled: false };
 
 const RECURSOS_ALL_TARGETS = [
-  { key: 'Fir Tree',    label: '🌲 Fir Tree'    },
-  { key: 'Plain Rock',  label: '🪨 Plain Rock'  },
-  { key: 'Spice Bush',  label: '🌿 Spice Bush'  },
-  { key: 'Berry Bush',  label: '🫐 Berry Bush'  },
-  { key: 'Holly Bush',  label: '🍃 Holly Bush'  },
-  { key: 'Dye Bush',    label: '🎨 Dye Bush'    },
-  { key: 'Rock',        label: '🪨 Rock'        },
-  { key: 'Shiny Rock',  label: '✨ Shiny Rock'  },
-  { key: 'Black Rock',  label: '⬛ Black Rock'  },
+  { key: 'Fir Tree',   icone: 'arvore' },
+  { key: 'Plain Rock', icone: 'pedra' },
+  { key: 'Spice Bush', icone: 'folha' },
+  { key: 'Berry Bush', icone: 'baga' },
+  { key: 'Holly Bush', icone: 'arbusto' },
+  { key: 'Dye Bush',   icone: 'paleta' },
+  { key: 'Rock',       icone: 'pedra' },
+  { key: 'Shiny Rock', icone: 'brilho' },
+  { key: 'Black Rock', icone: 'pedraEscura' },
 ];
 
 window.recursosConfig = window.recursosConfig ?? {
-  selected: new Set(['Fir Tree', 'Plain Rock', 'Spice Bush', 'Berry Bush', 'Holly Bush', 'Dye Bush', 'Rock', 'Shiny Rock', 'Black Rock']),
+  selected: new Set((() => {
+    try { const v = JSON.parse(localStorage.getItem('dsk_rb_alvos') || 'null'); if (Array.isArray(v)) return v; } catch (_) {}
+    return RECURSOS_ALL_TARGETS.map(t => t.key);
+  })()),
 };
+const recursosSalvarAlvos = () => { try { localStorage.setItem('dsk_rb_alvos', JSON.stringify([...recursosConfig.selected])); } catch (_) {} };
 
 const RECURSOS_RADIUS = 15;
 
@@ -13706,11 +11923,11 @@ async function xRepararNoChao(item, kit, { ativo = () => true } = {}) {
   await xDoKeyUp(6);
   if (xIfChatHas(msgOk)) xDoClearChat(msgOk);
 
-  xChangeStatus(`[RB] Reparando ${nome}...`);
+  xChangeStatus(`Coleta: Reparando ${nome}...`);
   send({ type: 'd', slot: item.slot, amt: 1 });
   const t0 = Date.now();
   while (!noChao() && Date.now() - t0 < 3000) await xDelay(100);
-  if (!noChao()) { xChangeStatus(`[RB] Não consegui dropar ${nome}`); return false; }
+  if (!noChao()) { xChangeStatus(`Coleta: Não consegui dropar ${nome}`); return false; }
 
   const ordem = recursosConfig.repairSide !== 'auto' && RB_LADOS[recursosConfig.repairSide]
     ? [recursosConfig.repairSide, ...Object.keys(RB_LADOS).filter(l => l !== recursosConfig.repairSide)]
@@ -13722,13 +11939,13 @@ async function xRepararNoChao(item, kit, { ativo = () => true } = {}) {
     if (await xMoveTo(tx, ty, { timeout: 4000 })) { lado = l; break; }
   }
   if (!lado) {
-    xChangeStatus('[RB] Sem lado livre para reparar, pegando o item de volta');
+    xChangeStatus('Coleta: Sem lado livre para reparar, pegando o item de volta');
     await xMoveTo(ox, oy, { timeout: 4000 });
     for (let p = 0; p < 5 && !xFindItemByName(nome); p++) { await xDoPickUp(); await xDelay(200); }
     return false;
   }
   if (lado !== recursosConfig.repairSide && recursosConfig.repairSide !== 'auto') {
-    xChangeStatus(`[RB] Lado ${recursosConfig.repairSide} bloqueado, usei ${lado}`);
+    xChangeStatus(`Coleta: Lado ${recursosConfig.repairSide} bloqueado, usei ${lado}`);
   }
 
   const kitAgora = xFindRepairKit() || kit;
@@ -13750,18 +11967,18 @@ async function xRepararNoChao(item, kit, { ativo = () => true } = {}) {
   } finally {
     await xDoKeyUp(6);
   }
-  if (!ok) xChangeStatus(`[RB] Reparo de ${nome} não terminou`);
+  if (!ok) xChangeStatus(`Coleta: Reparo de ${nome} não terminou`);
 
   await xMoveTo(ox, oy, { timeout: 5000 });
   for (let p = 0; p < 6 && !xFindItemByName(nome); p++) { await xDoPickUp(); await xDelay(200); }
   const devolta = xFindItemByName(nome);
-  if (!devolta) { xChangeStatus(`[RB] Não consegui pegar ${nome} de volta!`); return false; }
+  if (!devolta) { xChangeStatus(`Coleta: Não consegui pegar ${nome} de volta!`); return false; }
 
   const kitFim = xFindRepairKit();
   if (kitFim && kitFim.eqp !== 0) { await xDoUseSlot(kitFim.slot); await xDelay(300); }
   const itFim = xFindItemByName(nome);
   if (itFim && itFim.eqp === 0) { await xDoUseSlot(itFim.slot); await xDelay(300); }
-  if (ok) dsk.localMsg(`[RB] ${nome} reparado ✅`, '#5f5');
+  if (ok) dsk.localMsg(`Coleta: ${nome} reparado`, '#5f5');
   return ok;
 }
 
@@ -13775,7 +11992,7 @@ async function xPegarKitDoChao() {
   kits.sort((a, b) => recursosDist(a) - recursosDist(b));
   const kit = kits[0];
   const ox = myself.x, oy = myself.y;
-  xChangeStatus(`[RB] Pegando Repair Kit do chão (${recursosDist(kit)} tiles)`);
+  xChangeStatus(`Coleta: Pegando Repair Kit do chão (${recursosDist(kit)} tiles)`);
   if (await xMoveTo(kit.x, kit.y, { timeout: 6000 })) {
     for (let p = 0; p < 4 && !xFindRepairKit(); p++) { await xDoPickUp(); await xDelay(200); }
   } else {
@@ -13879,7 +12096,7 @@ async function xRecursosTick() {
     const tipo = ferramentas.find(rx => rx.test(quebrado.n));
     const reserva = tipo && dsk.autoTool.itens().some(it => it.eqp === 0 && tipo.test(it.n));
     if (!reserva) {
-      xChangeStatus(`[RB] ${quebrado.n} quebrado e sem Repair Kit!`);
+      xChangeStatus(`Coleta: ${quebrado.n} quebrado e sem Repair Kit!`);
       return;
     }
   }
@@ -13891,7 +12108,7 @@ async function xRecursosTick() {
     if (!pc) break;
     const naPos = () => objects.items.some(el => el && el.can_pickup == 1 && /pinecone/i.test(el.name || '') && el.x === pc.x && el.y === pc.y);
     if (!(await xMoveTo(pc.x, pc.y, { timeout: 5000 })) || myself.x !== pc.x || myself.y !== pc.y) { recursosSkipAdd(pc, 20000); continue; }
-    xChangeStatus('[RB] Pegando Pinecone');
+    xChangeStatus('Coleta: Pegando Pinecone');
     for (let t = 0; t < 4 && naPos(); t++) {
       await xDoPickUp();
       for (let i = 0; i < 8 && naPos(); i++) await xDelay(100);
@@ -13900,7 +12117,7 @@ async function xRecursosTick() {
   }
 
   if (recursosConfig.selected.size === 0) {
-    xChangeStatus('[RB] Nenhum alvo selecionado!');
+    xChangeStatus('Coleta: Nenhum alvo selecionado!');
     return;
   }
 
@@ -13963,7 +12180,7 @@ async function xRecursosTick() {
       if (myself.dir !== dirFinal) await xDoChangeDir(dirFinal);
       if (Date.now() - inicio > RECURSOS_HIT_MAX_MS) {
         recursosSkipAdd(alvo);
-        xChangeStatus(`[RB] ${tn} demorando demais, pulando`);
+        xChangeStatus(`Coleta: ${tn} demorando demais, pulando`);
         break;
       }
       await xDelay(150);
@@ -13974,216 +12191,68 @@ async function xRecursosTick() {
   await xDelay(150);
 }
 
-(function () {
-  let rcPanel = null;
-
-  const rc = {
-    get visible() { return !!rcPanel; },
-    set visible(v) { if (!v && rcPanel) removePanel(); else if (v && !rcPanel) createPanel(); },
-  };
-  dsk.recursosManager = rc;
-
-  dsk.on('postLoop', () => {
-    if (!rcPanel) return;
-    const btn = rcPanel.querySelector('[data-rc="playbtn"]');
-    if (!btn) return;
-    const on = !!dsk.recursos?.enabled;
-    if (btn._skOn === on) return;
-    btn._skOn = on;
-    btn.textContent       = on ? '⏹ Stop' : '▶ Play';
-    btn.style.background  = on ? '#3a1622' : '#123a33';
-    btn.style.borderColor = on ? '#ff5c7a' : '#2ee6a6';
-    btn.style.color       = on ? '#ff5c7a' : '#2ee6a6';
+dsk.recursosPainel = skMiniPainel('skymer-recursos', 'Coleta de Recursos', 'arvore', (corpo, el) => {
+  const ligar = skBotaoLigar(el, '/recursos', () => !!dsk.recursos.enabled);
+  const sel = recursosConfig.selected;
+  const cxAlvos = el('div', 'p-caixa');
+  const topo = el('div', 'p-lin');
+  const bTodos = el('button', 'p-b', 'Todos');
+  const bLimpar = el('button', 'p-b', 'Limpar');
+  topo.append(el('span', null, 'O que coletar'), bTodos, bLimpar);
+  const grade = el('div');
+  grade.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px';
+  const botoes = {};
+  const pintar = () => Object.entries(botoes).forEach(([k, b]) => b.classList.toggle('sel', sel.has(k)));
+  RECURSOS_ALL_TARGETS.forEach(({ key, icone }) => {
+    const b = el('button', 'p-b');
+    b.style.cssText = 'height:auto;min-height:58px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:11px;line-height:1.15';
+    b.append(SK.ic(icone, 20), el('span', null, key));
+    b.onclick = () => { if (sel.has(key)) sel.delete(key); else sel.add(key); recursosSalvarAlvos(); pintar(); };
+    botoes[key] = b;
+    grade.append(b);
   });
+  bTodos.onclick = () => { RECURSOS_ALL_TARGETS.forEach(t => sel.add(t.key)); recursosSalvarAlvos(); pintar(); };
+  bLimpar.onclick = () => { sel.clear(); recursosSalvarAlvos(); pintar(); };
+  cxAlvos.append(topo, grade);
 
-  function removePanel() {
-    if (rcPanel) { rcPanel.remove(); rcPanel = null; }
-  }
+  const cxRep = el('div', 'p-caixa');
+  cxRep.append(el('div', 'p-info', 'Para onde ele sai para consertar a ferramenta'));
+  const linRep = el('div', 'p-btns');
+  const repBtns = {};
+  [['auto', 'Automático'], ['cima', 'Cima'], ['baixo', 'Baixo'], ['esquerda', 'Esq.'], ['direita', 'Dir.']].forEach(([lado, txt]) => {
+    const b = el('button', 'p-b', txt);
+    b.style.flex = lado === 'auto' ? '1 1 100%' : '1';
+    b.title = lado === 'auto' ? 'Usa o primeiro lado livre' : `Sai para ${lado} depois de largar`;
+    b.onclick = () => { xSetRepairSide(lado); pintarRep(); };
+    repBtns[lado] = b;
+    linRep.append(b);
+  });
+  const pintarRep = () => Object.entries(repBtns).forEach(([l, b]) => b.classList.toggle('sel', recursosConfig.repairSide === l));
+  cxRep.append(linRep);
 
-  function createPanel() {
-    if (rcPanel) { removePanel(); return; }
-
-    rcPanel = document.createElement('div');
-    Object.assign(rcPanel.style, {
-      position: 'fixed', top: '60px', left: '50%',
-      transform: 'translateX(-50%)',
-      width: '240px',
-      background: '#11171d', border: '1px solid #555',
-      borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.7)',
-      zIndex: '99997', fontFamily: '"Segoe UI", Verdana, sans-serif', userSelect: 'none',
-    });
-
-    const header = document.createElement('div');
-    Object.assign(header.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '8px 10px', background: '#1b242d',
-      borderRadius: '10px 10px 0 0', cursor: 'move', borderBottom: '1px solid #2c3a46',
-    });
-    const titleEl = document.createElement('span');
-    titleEl.textContent = '🌲 Recursos Bot';
-    Object.assign(titleEl.style, { color: '#2ee6a6', fontWeight: 'bold', fontSize: '12px' });
-    const closeBtn = document.createElement('button');
-    closeBtn.textContent = '✕';
-    Object.assign(closeBtn.style, {
-      background: 'none', border: 'none', color: '#aaa',
-      cursor: 'pointer', fontSize: '15px', padding: '0 2px',
-    });
-    closeBtn.onclick = () => removePanel();
-    header.appendChild(titleEl);
-    header.appendChild(closeBtn);
-
-    let dragging = false, ox = 0, oy = 0;
-    header.addEventListener('mousedown', _startDrag);
-    header.addEventListener('touchstart', _startDrag, { passive: false });
-    function _startDrag(e) {
-      if (e.target === closeBtn) return;
-      e.preventDefault();
-      dragging = true;
-      const _xy = _getXY(e);
-      ox = _xy.x - rcPanel.getBoundingClientRect().left;
-      oy = _xy.y - rcPanel.getBoundingClientRect().top;
-      rcPanel.style.transform = 'none';
-    }
-    window.addEventListener('mousemove',  _onDragMove);
-    window.addEventListener('touchmove',  _onDragMove, { passive: false });
-    window.addEventListener('mouseup',  _onDragEnd);
-    window.addEventListener('touchend', _onDragEnd);
-    function _onDragMove(e) { if (!dragging) return; const _xy = _getXY(e); rcPanel.style.left = (_xy.x - ox) + 'px'; rcPanel.style.top = (_xy.y - oy) + 'px'; }
-    function _onDragEnd() { dragging = false; }
-
-    const body = document.createElement('div');
-    Object.assign(body.style, { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '6px' });
-
-    const secLabel = document.createElement('div');
-    secLabel.textContent = '── Alvos de Coleta ──';
-    Object.assign(secLabel.style, { color: '#777', fontSize: '10px', textAlign: 'center', paddingBottom: '2px' });
-    body.appendChild(secLabel);
-
-    const targetBtns = {};
-
-    RECURSOS_ALL_TARGETS.forEach(({ key, label }) => {
-      const btn = document.createElement('button');
-      btn.textContent = label;
-
-      function updateBtn() {
-        const sel = recursosConfig.selected.has(key);
-        btn.style.background  = sel ? '#123a33' : '#1b242d';
-        btn.style.borderColor = sel ? '#2ee6a6' : '#2c3a46';
-        btn.style.color       = sel ? '#2ee6a6' : '#ccc';
-        btn.style.fontWeight  = sel ? 'bold'    : 'normal';
-      }
-
-      Object.assign(btn.style, {
-        width: '100%', padding: '7px 8px', borderRadius: '6px',
-        border: '1px solid #2c3a46', background: '#1b242d',
-        color: '#ccc', cursor: 'pointer', fontSize: '11px',
-        textAlign: 'left', transition: 'all .15s',
-      });
-      btn.onmouseenter = () => { if (!recursosConfig.selected.has(key)) btn.style.background = '#26323d'; };
-      btn.onmouseleave = () => updateBtn();
-      btn.onclick = () => {
-        if (recursosConfig.selected.has(key)) recursosConfig.selected.delete(key);
-        else recursosConfig.selected.add(key);
-        updateBtn();
-      };
-
-      targetBtns[key] = { el: btn, upd: updateBtn };
-      updateBtn();
-      body.appendChild(btn);
-    });
-
-    const selRow = document.createElement('div');
-    Object.assign(selRow.style, { display: 'flex', gap: '6px', marginTop: '2px' });
-
-    function makeSmallBtn(txt, fn) {
-      const b = document.createElement('button');
-      b.textContent = txt;
-      Object.assign(b.style, {
-        flex: '1', padding: '5px 0', borderRadius: '5px',
-        border: '1px solid #555', background: '#1b242d',
-        color: '#aaa', cursor: 'pointer', fontSize: '10px',
-      });
-      b.onmouseenter = () => b.style.background = '#26323d';
-      b.onmouseleave = () => b.style.background = '#1b242d';
-      b.onclick = fn;
-      return b;
-    }
-
-    selRow.appendChild(makeSmallBtn('✅ Todos', () => {
-      RECURSOS_ALL_TARGETS.forEach(({ key }) => recursosConfig.selected.add(key));
-      Object.values(targetBtns).forEach(b => b.upd());
-    }));
-    selRow.appendChild(makeSmallBtn('❌ Nenhum', () => {
-      recursosConfig.selected.clear();
-      Object.values(targetBtns).forEach(b => b.upd());
-    }));
-    body.appendChild(selRow);
-
-    const repLabel = document.createElement('div');
-    repLabel.textContent = '── Lado do reparo ──';
-    Object.assign(repLabel.style, { color: '#777', fontSize: '10px', textAlign: 'center', marginTop: '6px' });
-    body.appendChild(repLabel);
-
-    const repRow = document.createElement('div');
-    Object.assign(repRow.style, { display: 'flex', gap: '4px' });
-    const repBtns = [];
-    const repOpcoes = [['auto', 'Auto'], ['cima', '↑'], ['baixo', '↓'], ['esquerda', '←'], ['direita', '→']];
-    function updateRepBtns() {
-      repBtns.forEach(({ b, lado }) => {
-        const sel = recursosConfig.repairSide === lado;
-        b.style.background  = sel ? '#123a33' : '#1b242d';
-        b.style.borderColor = sel ? '#2ee6a6' : '#555';
-        b.style.color       = sel ? '#2ee6a6' : '#aaa';
-      });
-    }
-    repOpcoes.forEach(([lado, txt]) => {
-      const b = document.createElement('button');
-      b.textContent = txt;
-      b.title = lado === 'auto' ? 'Primeiro lado livre' : `Sai para ${lado} depois de dropar`;
-      Object.assign(b.style, {
-        flex: lado === 'auto' ? '1.6' : '1', padding: '5px 0', borderRadius: '5px',
-        border: '1px solid #555', background: '#1b242d', color: '#aaa', cursor: 'pointer', fontSize: '11px',
-      });
-      b.onclick = () => { xSetRepairSide(lado); updateRepBtns(); };
-      repBtns.push({ b, lado });
-      repRow.appendChild(b);
-    });
-    updateRepBtns();
-    body.appendChild(repRow);
-
-    const divider = document.createElement('div');
-    Object.assign(divider.style, { borderTop: '1px solid #333', marginTop: '4px', paddingTop: '6px' });
-    body.appendChild(divider);
-
-    const playBtn = document.createElement('button');
-    playBtn.dataset.rc = 'playbtn';
-
-    function updatePlayBtn() {
-      const on = !!dsk.recursos?.enabled;
-      playBtn.textContent       = on ? '⏹ Stop' : '▶ Play';
-      playBtn.style.background  = on ? '#3a1622' : '#123a33';
-      playBtn.style.borderColor = on ? '#ff5c7a' : '#2ee6a6';
-      playBtn.style.color       = on ? '#ff5c7a' : '#2ee6a6';
-    }
-
-    Object.assign(playBtn.style, {
-      width: '100%', padding: '8px 0', borderRadius: '6px',
-      border: '1px solid #2ee6a6', background: '#123a33',
-      color: '#2ee6a6', cursor: 'pointer', fontSize: '12px',
-      fontWeight: 'bold', fontFamily: '"Segoe UI", Verdana, sans-serif', transition: 'background .15s',
-    });
-    playBtn.onclick = () => { dsk.commands['/recursos'](); setTimeout(updatePlayBtn, 150); };
-    updatePlayBtn();
-    body.appendChild(playBtn);
-
-    rcPanel.appendChild(header);
-    rcPanel.appendChild(body);
-    document.body.appendChild(rcPanel);
-  }
-
-  dsk.setCmd('/recursosconfig', () => { rc.visible = !rc.visible; });
-  window.rc = rc;
-})();
+  const cxVer = el('div', 'p-caixa');
+  const info = el('div', 'p-info');
+  cxVer.append(el('div', 'p-info', 'Por perto agora'), info);
+  pintar(); pintarRep();
+  corpo.append(ligar, cxAlvos, cxRep, cxVer);
+  return () => {
+    ligar.atualizar();
+    if (!skNoJogo()) { info.textContent = 'Entre no jogo para ver.'; return; }
+    if (!sel.size) { info.textContent = 'Marque pelo menos um tipo para coletar.'; info.classList.add('ruim'); return; }
+    const perto = objects.items.filter(o => o && sel.has(o.name) && xGetDistance(myself.x, myself.y, o.x, o.y) <= RECURSOS_RADIUS);
+    const pulados = perto.filter(o => recursosSkipped(o)).length;
+    info.classList.toggle('ruim', !perto.length);
+    info.textContent = perto.length
+      ? `${perto.length} para coletar até ${RECURSOS_RADIUS} tiles${pulados ? ` (${pulados} pulados por enquanto)` : ''}`
+      : `Nada marcado até ${RECURSOS_RADIUS} tiles daqui.`;
+  };
+});
+dsk.recursosManager = {
+  get visible() { return !!document.getElementById('skymer-recursos'); },
+  set visible(v) { if (!!v !== this.visible) dsk.recursosPainel(); },
+};
+window.rc = dsk.recursosManager;
+dsk.setCmd('/recursosconfig', () => dsk.recursosPainel());
 
 dsk.setCmd('/recursos', () => {
   dsk.recursos.enabled = !dsk.recursos.enabled;
@@ -14194,7 +12263,7 @@ dsk.setCmd('/recursos', () => {
       dsk.recursos.enabled = false;
       return;
     }
-    dsk.localMsg(`Recursos Bot: Ativado 🌲 (${recursosConfig.selected.size} alvo(s))`, '#5f5');
+    dsk.localMsg(`Coleta de Recursos: ligada (${recursosConfig.selected.size} alvo(s))`, '#5f5');
     (async function loop() {
       while (dsk.recursos.enabled) {
         await xRecursos();
@@ -14415,394 +12484,77 @@ dsk.setCmd('/autokill', () => {
   }
 });
 
-(function () {
-  let cpPanel = null;
-
-  const cp = {
-    get visible() { return !!cpPanel; },
-    set visible(v) { if (!v && cpPanel) removePanel(); else if (v && !cpPanel) createPanel(); },
+dsk.corPainel = skMiniPainel('skymer-corpainel', 'Cor do nome', 'paleta', (corpo, el) => {
+  let h = 300, s = 0.7, v = 0.8;
+  let salvas = (() => { try { const a = JSON.parse(localStorage.getItem('dsk_cores') || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; } })();
+  const guardar = () => { try { localStorage.setItem('dsk_cores', JSON.stringify(salvas)); } catch (_) {} };
+  const hsvHex = (h, s, v) => {
+    const f = n => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+    return [f(5), f(3), f(1)].map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
   };
-  dsk.colorPicker = cp;
-
-  let _h = 300, _s = 0.7, _v = 0.8, _a = 1.0;
-  let _savedColors = [];
-
-  function hsvToHex(h, s, v) {
-    let r, g, b;
-    const i = Math.floor(h / 60) % 6;
-    const f = h / 60 - Math.floor(h / 60);
-    const p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
-    switch (i) {
-      case 0: r=v; g=t; b=p; break; case 1: r=q; g=v; b=p; break;
-      case 2: r=p; g=v; b=t; break; case 3: r=p; g=q; b=v; break;
-      case 4: r=t; g=p; b=v; break; case 5: r=v; g=p; b=q; break;
-    }
-    return [r,g,b].map(x => Math.round(x*255).toString(16).padStart(2,'0')).join('');
-  }
-
-  function hexToHsv(hex) {
-    hex = hex.replace('#','');
-    if (hex.length !== 6) return null;
-    const r = parseInt(hex.slice(0,2),16)/255;
-    const g = parseInt(hex.slice(2,4),16)/255;
-    const b = parseInt(hex.slice(4,6),16)/255;
-    const max = Math.max(r,g,b), min = Math.min(r,g,b);
-    const d = max - min;
-    let h = 0;
-    if (d !== 0) {
-      if (max === r) h = ((g - b)/d + 6) % 6 * 60;
-      else if (max === g) h = ((b - r)/d + 2) * 60;
-      else h = ((r - g)/d + 4) * 60;
-    }
-    return { h, s: max === 0 ? 0 : d/max, v: max };
-  }
-
-  function hueColor(h) {
-    return '#' + hsvToHex(h, 1, 1);
-  }
-
-  function createPanel() {
-    if (cpPanel) { removePanel(); return; }
-
-    cpPanel = document.createElement('div');
-    Object.assign(cpPanel.style, {
-      position: 'fixed', top: '60px', left: '50%', transform: 'translateX(-50%)',
-      width: '260px', background: '#11171d', border: '1px solid #555',
-      borderRadius: '12px', boxShadow: '0 12px 32px rgba(0,0,0,0.8)',
-      zIndex: '99998', fontFamily: '"Segoe UI", Verdana, sans-serif', userSelect: 'none',
-    });
-
-    const header = document.createElement('div');
-    Object.assign(header.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '8px 10px', background: '#1b242d',
-      borderRadius: '12px 12px 0 0', cursor: 'move', borderBottom: '1px solid #2c3a46',
-    });
-    const titleEl = document.createElement('span');
-    titleEl.textContent = '🎨 Color Picker';
-    Object.assign(titleEl.style, { color: '#01ffe6', fontWeight: 'bold', fontSize: '13px' });
-    const closeBtn = document.createElement('button');
-    closeBtn.textContent = '✕';
-    Object.assign(closeBtn.style, { background:'none', border:'none', color:'#aaa', cursor:'pointer', fontSize:'15px', padding:'0 2px' });
-    closeBtn.onclick = () => removePanel();
-    header.appendChild(titleEl); header.appendChild(closeBtn);
-
-    let dragging = false, ox = 0, oy = 0;
-    header.addEventListener('mousedown',  _startDrag);
-    header.addEventListener('touchstart', _startDrag, { passive: false });
-    function _startDrag(e) {
-      if (e.target === closeBtn) return;
-      e.preventDefault();
-      dragging = true;
-      const _xy = _getXY(e);
-      ox = _xy.x - cpPanel.getBoundingClientRect().left;
-      oy = _xy.y - cpPanel.getBoundingClientRect().top;
-      cpPanel.style.transform = 'none';
-    }
-    window.addEventListener('mousemove',  _onDragMove);
-    window.addEventListener('touchmove',  _onDragMove, { passive: false });
-    window.addEventListener('mouseup',  _onDragEnd);
-    window.addEventListener('touchend', _onDragEnd);
-    function _onDragMove(e) { if (!dragging) return; const _xy = _getXY(e); cpPanel.style.left = (_xy.x - ox) + 'px'; cpPanel.style.top = (_xy.y - oy) + 'px'; }
-    function _onDragEnd() { dragging = false; }
-
-    const body = document.createElement('div');
-    Object.assign(body.style, { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '10px' });
-
-    const svCanvas = document.createElement('canvas');
-    svCanvas.width = 236; svCanvas.height = 150;
-    Object.assign(svCanvas.style, { width:'100%', height:'150px', borderRadius:'8px', cursor:'crosshair', display:'block' });
-
-    let svDragging = false;
-    const svCircle = document.createElement('div');
-    Object.assign(svCircle.style, {
-      position:'absolute', width:'14px', height:'14px', borderRadius:'50%',
-      border:'2px solid #fff', boxShadow:'0 0 3px rgba(0,0,0,0.8)',
-      transform:'translate(-50%,-50%)', pointerEvents:'none',
-      boxSizing:'border-box',
-    });
-
-    const svWrap = document.createElement('div');
-    Object.assign(svWrap.style, { position:'relative' });
-    svWrap.appendChild(svCanvas);
-    svWrap.appendChild(svCircle);
-
-    function drawSV() {
-      const ctx = svCanvas.getContext('2d');
-      const W = svCanvas.width, H = svCanvas.height;
-
-      const gradH = ctx.createLinearGradient(0,0,W,0);
-      gradH.addColorStop(0,'#fff');
-      gradH.addColorStop(1, '#'+hsvToHex(_h,1,1));
-      ctx.fillStyle = gradH;
-      ctx.fillRect(0,0,W,H);
-
-      const gradV = ctx.createLinearGradient(0,0,0,H);
-      gradV.addColorStop(0,'rgba(0,0,0,0)');
-      gradV.addColorStop(1,'rgba(0,0,0,1)');
-      ctx.fillStyle = gradV;
-      ctx.fillRect(0,0,W,H);
-
-      const px = _s * W, py = (1-_v) * H;
-      svCircle.style.left = px + 'px';
-      svCircle.style.top  = py + 'px';
-    }
-
-    function svFromEvent(e) {
-      const rect = svCanvas.getBoundingClientRect();
-      const cx = e.touches ? e.touches[0].clientX : e.clientX;
-      const cy = e.touches ? e.touches[0].clientY : e.clientY;
-      _s = Math.max(0, Math.min(1, (cx - rect.left) / rect.width));
-      _v = Math.max(0, Math.min(1, 1 - (cy - rect.top) / rect.height));
-      updateAll();
-    }
-
-    svCanvas.addEventListener('mousedown',  e => { svDragging = true; svFromEvent(e); });
-    svCanvas.addEventListener('touchstart', e => { e.preventDefault(); svDragging = true; svFromEvent(e); }, { passive: false });
-    svCanvas.addEventListener('touchstart', e => { svDragging = true; svFromEvent(e); e.preventDefault(); }, {passive:false});
-    window.addEventListener('mousemove', e => { if (svDragging) svFromEvent(e); });
-    window.addEventListener('touchmove', e => { if (svDragging) { e.preventDefault(); svFromEvent(e); } }, { passive: false });
-    window.addEventListener('touchmove', e => { if (svDragging) svFromEvent(e); }, {passive:false});
-    window.addEventListener('mouseup', () => { svDragging = false; });
-    window.addEventListener('touchend', () => { svDragging = false; });
-
-    const hueCanvas = document.createElement('canvas');
-    hueCanvas.width = 236; hueCanvas.height = 16;
-    Object.assign(hueCanvas.style, { width:'100%', height:'16px', borderRadius:'8px', cursor:'pointer', display:'block' });
-
-    const hueThumb = document.createElement('div');
-    Object.assign(hueThumb.style, {
-      position:'absolute', width:'18px', height:'18px', borderRadius:'50%',
-      border:'2px solid #fff', boxShadow:'0 0 4px rgba(0,0,0,0.8)',
-      transform:'translate(-50%,-50%)', top:'50%', pointerEvents:'none',
-      boxSizing:'border-box',
-    });
-
-    const hueWrap = document.createElement('div');
-    Object.assign(hueWrap.style, { position:'relative', margin:'2px 0' });
-    hueWrap.appendChild(hueCanvas);
-    hueWrap.appendChild(hueThumb);
-
-    let hueDragging = false;
-
-    function drawHue() {
-      const ctx = hueCanvas.getContext('2d');
-      const grad = ctx.createLinearGradient(0,0,hueCanvas.width,0);
-      for (let i=0;i<=6;i++) grad.addColorStop(i/6, `hsl(${i*60},100%,50%)`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0,0,hueCanvas.width,hueCanvas.height);
-      hueThumb.style.left = (_h / 360) * 100 + '%';
-      hueThumb.style.background = hueColor(_h);
-    }
-
-    function hueFromEvent(e) {
-      const rect = hueCanvas.getBoundingClientRect();
-      const cx = e.touches ? e.touches[0].clientX : e.clientX;
-      _h = Math.max(0, Math.min(360, ((cx - rect.left) / rect.width) * 360));
-      updateAll();
-    }
-
-    hueCanvas.addEventListener('mousedown',  e => { hueDragging = true; hueFromEvent(e); });
-    hueCanvas.addEventListener('touchstart', e => { e.preventDefault(); hueDragging = true; hueFromEvent(e); }, { passive: false });
-    hueCanvas.addEventListener('touchstart', e => { hueDragging = true; hueFromEvent(e); e.preventDefault(); }, {passive:false});
-    window.addEventListener('mousemove', e => { if (hueDragging) hueFromEvent(e); });
-    window.addEventListener('touchmove', e => { if (hueDragging) { e.preventDefault(); hueFromEvent(e); } }, { passive: false });
-    window.addEventListener('touchmove', e => { if (hueDragging) hueFromEvent(e); }, {passive:false});
-    window.addEventListener('mouseup', () => { hueDragging = false; });
-    window.addEventListener('touchend', () => { hueDragging = false; });
-
-    const alphaCanvas = document.createElement('canvas');
-    alphaCanvas.width = 236; alphaCanvas.height = 16;
-    Object.assign(alphaCanvas.style, { width:'100%', height:'16px', borderRadius:'8px', cursor:'pointer', display:'block' });
-
-    const alphaThumb = document.createElement('div');
-    Object.assign(alphaThumb.style, {
-      position:'absolute', width:'18px', height:'18px', borderRadius:'50%',
-      border:'2px solid #fff', boxShadow:'0 0 4px rgba(0,0,0,0.8)',
-      transform:'translate(-50%,-50%)', top:'50%', pointerEvents:'none',
-      boxSizing:'border-box',
-    });
-
-    const alphaWrap = document.createElement('div');
-    Object.assign(alphaWrap.style, { position:'relative', margin:'2px 0' });
-    alphaWrap.appendChild(alphaCanvas);
-    alphaWrap.appendChild(alphaThumb);
-
-    let alphaDragging = false;
-
-    function drawAlpha() {
-      const ctx = alphaCanvas.getContext('2d');
-      const W = alphaCanvas.width, H = alphaCanvas.height;
-
-      ctx.clearRect(0,0,W,H);
-      const sq = 8;
-      for (let x=0;x<W;x+=sq) for (let y=0;y<H;y+=sq) {
-        ctx.fillStyle = ((x/sq+y/sq)%2===0) ? '#ccc' : '#fff';
-        ctx.fillRect(x,y,sq,sq);
-      }
-      const hex = hsvToHex(_h,_s,_v);
-      const grad = ctx.createLinearGradient(0,0,W,0);
-      grad.addColorStop(0, `rgba(${parseInt(hex.slice(0,2),16)},${parseInt(hex.slice(2,4),16)},${parseInt(hex.slice(4,6),16)},0)`);
-      grad.addColorStop(1, `#${hex}`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0,0,W,H);
-      alphaThumb.style.left = _a * 100 + '%';
-      alphaThumb.style.background = `rgba(${parseInt(hex.slice(0,2),16)},${parseInt(hex.slice(2,4),16)},${parseInt(hex.slice(4,6),16)},${_a})`;
-    }
-
-    function alphaFromEvent(e) {
-      const rect = alphaCanvas.getBoundingClientRect();
-      const cx = e.touches ? e.touches[0].clientX : e.clientX;
-      _a = Math.max(0, Math.min(1, (cx - rect.left) / rect.width));
-      updateAll();
-    }
-
-    alphaCanvas.addEventListener('mousedown',  e => { alphaDragging = true; alphaFromEvent(e); });
-    alphaCanvas.addEventListener('touchstart', e => { e.preventDefault(); alphaDragging = true; alphaFromEvent(e); }, { passive: false });
-    alphaCanvas.addEventListener('touchstart', e => { alphaDragging = true; alphaFromEvent(e); e.preventDefault(); }, {passive:false});
-    window.addEventListener('mousemove', e => { if (alphaDragging) alphaFromEvent(e); });
-    window.addEventListener('touchmove', e => { if (alphaDragging) { e.preventDefault(); alphaFromEvent(e); } }, { passive: false });
-    window.addEventListener('touchmove', e => { if (alphaDragging) alphaFromEvent(e); }, {passive:false});
-    window.addEventListener('mouseup', () => { alphaDragging = false; });
-    window.addEventListener('touchend', () => { alphaDragging = false; });
-
-    const previewRow = document.createElement('div');
-    Object.assign(previewRow.style, { display:'flex', gap:'8px', alignItems:'center' });
-
-    const preview = document.createElement('div');
-    Object.assign(preview.style, {
-      width:'44px', height:'44px', borderRadius:'50%',
-      border:'2px solid #555', flexShrink:'0',
-      backgroundImage: 'linear-gradient(45deg,#ccc 25%,transparent 25%,transparent 75%,#ccc 75%),linear-gradient(45deg,#ccc 25%,transparent 25%,transparent 75%,#ccc 75%)',
-      backgroundSize: '12px 12px', backgroundPosition: '0 0, 6px 6px',
-    });
-
-    const previewInner = document.createElement('div');
-    Object.assign(previewInner.style, { width:'100%', height:'100%', borderRadius:'50%' });
-    preview.appendChild(previewInner);
-
-    const hexInput = document.createElement('input');
-    hexInput.type = 'text'; hexInput.maxLength = 7;
-    Object.assign(hexInput.style, {
-      flex:'1', padding:'8px 10px', borderRadius:'20px',
-      border:'1px solid #555', background:'#0b1015',
-      color:'#fff', fontSize:'13px', fontFamily:'monospace',
-      outline:'none', textAlign:'center',
-    });
-    hexInput.addEventListener('change', () => {
-      const hex = hexInput.value.replace('#','');
-      const hsv = hexToHsv(hex);
-      if (hsv) { _h=hsv.h; _s=hsv.s; _v=hsv.v; updateAll(); }
-    });
-
-    previewRow.appendChild(preview); previewRow.appendChild(hexInput);
-
-    const applyBtn = document.createElement('button');
-    applyBtn.textContent = '✅ Aplicar Cor no Jogo';
-    Object.assign(applyBtn.style, {
-      width:'100%', padding:'8px 0', borderRadius:'8px',
-      border:'1px solid #5f5', background:'#1a2e1a',
-      color:'#5f5', cursor:'pointer', fontFamily:'"Segoe UI", Verdana, sans-serif',
-      fontSize:'12px', fontWeight:'bold',
-    });
-    applyBtn.onmouseenter = () => applyBtn.style.background = '#2a4e2a';
-    applyBtn.onmouseleave = () => applyBtn.style.background = '#1a2e1a';
-    applyBtn.onclick = () => {
-      const hex = hsvToHex(_h,_s,_v);
-      _originalSend({ type: 'chat', data: `/color ${hex}` });
-      dsk.localMsg(`Color: #${hex}`, `#${hex}`);
-    };
-
-    const paletteLabel = document.createElement('div');
-    paletteLabel.textContent = 'Paleta salva:';
-    Object.assign(paletteLabel.style, { color:'#888', fontSize:'10px' });
-
-    const paletteRow = document.createElement('div');
-    Object.assign(paletteRow.style, { display:'flex', flexWrap:'wrap', gap:'5px' });
-
-    function renderPalette() {
-      paletteRow.innerHTML = '';
-
-      const addBtn = document.createElement('button');
-      addBtn.textContent = '+';
-      Object.assign(addBtn.style, {
-        width:'28px', height:'28px', borderRadius:'50%', border:'2px dashed #555',
-        background:'transparent', color:'#888', cursor:'pointer', fontSize:'16px',
-        display:'flex', alignItems:'center', justifyContent:'center', flexShrink:'0',
-      });
-      addBtn.onclick = () => {
-        const hex = hsvToHex(_h,_s,_v);
-        if (!_savedColors.includes('#'+hex)) {
-          _savedColors.push('#'+hex);
-          if (_savedColors.length > 16) _savedColors.shift();
-          renderPalette();
-        }
-      };
-      paletteRow.appendChild(addBtn);
-
-      _savedColors.forEach((col, idx) => {
-        const dot = document.createElement('div');
-        Object.assign(dot.style, {
-          width:'28px', height:'28px', borderRadius:'50%',
-          background: col, border:'2px solid #333',
-          cursor:'pointer', flexShrink:'0', position:'relative',
-        });
-        dot.title = col;
-        dot.onclick = () => {
-          const hsv = hexToHsv(col.replace('#',''));
-          if (hsv) { _h=hsv.h; _s=hsv.s; _v=hsv.v; updateAll(); }
-        };
-        dot.addEventListener('contextmenu', e => {
-          e.preventDefault();
-          _savedColors.splice(idx, 1);
-          renderPalette();
-        });
-        paletteRow.appendChild(dot);
-      });
-    }
-
-    function updateAll() {
-      drawSV(); drawHue(); drawAlpha();
-      const hex = hsvToHex(_h,_s,_v);
-      const r = parseInt(hex.slice(0,2),16);
-      const g = parseInt(hex.slice(2,4),16);
-      const b = parseInt(hex.slice(4,6),16);
-      previewInner.style.background = `rgba(${r},${g},${b},${_a})`;
-      hexInput.value = '#' + hex;
-    }
-
-    body.appendChild(svWrap);
-    body.appendChild(hueWrap);
-    body.appendChild(alphaWrap);
-    body.appendChild(previewRow);
-    body.appendChild(applyBtn);
-    body.appendChild(paletteLabel);
-    body.appendChild(paletteRow);
-
-    cpPanel.appendChild(header);
-    cpPanel.appendChild(body);
-    document.body.appendChild(cpPanel);
-
-    renderPalette();
-
-    requestAnimationFrame(() => {
-      svCanvas.width = svCanvas.offsetWidth || 236;
-      updateAll();
-    });
-  }
-
-  function removePanel() { if (cpPanel) { cpPanel.remove(); cpPanel = null; } }
-
-  dsk.setCmd('/colorpicker', () => {
-    if (cpPanel) {
-      removePanel();
-      dsk.localMsg('Color Picker: Fechado', '#f55');
-    } else {
-      createPanel();
-      dsk.localMsg('Color Picker: Aberto', '#5f5');
-    }
-  });
-})();
+  const hexHsv = hex => {
+    hex = String(hex).replace('#', '').trim();
+    if (!/^[0-9a-f]{6}$/i.test(hex)) return null;
+    const r = parseInt(hex.slice(0, 2), 16) / 255, g = parseInt(hex.slice(2, 4), 16) / 255, b = parseInt(hex.slice(4, 6), 16) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let hh = 0;
+    if (d) hh = mx === r ? ((g - b) / d + 6) % 6 * 60 : mx === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60;
+    return { h: hh, s: mx ? d / mx : 0, v: mx };
+  };
+  const area = el('div'); area.style.cssText = 'position:relative;height:150px;border-radius:var(--sk-r2);overflow:hidden;cursor:crosshair;touch-action:none';
+  const tela = el('canvas'); tela.width = 296; tela.height = 150; tela.style.cssText = 'width:100%;height:100%;display:block';
+  const mira = el('div'); mira.style.cssText = 'position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.6);pointer-events:none';
+  area.append(tela, mira);
+  const matiz = el('input'); matiz.type = 'range'; matiz.min = '0'; matiz.max = '360'; matiz.step = '1';
+  matiz.style.cssText = 'width:100%;height:14px;padding:0;border-radius:7px;appearance:none;-webkit-appearance:none;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);border:0;cursor:pointer';
+  const linHex = el('div', 'p-lin');
+  const amostra = el('span'); amostra.style.cssText = 'width:30px;height:30px;border-radius:var(--sk-r1);border:1px solid var(--sk-borda2);flex:none';
+  const inHex = el('input'); inHex.type = 'text'; inHex.maxLength = 7; inHex.style.cssText = 'flex:1;width:auto;text-align:left;font-family:monospace';
+  linHex.append(amostra, inHex);
+  const aplicar = el('button', 'p-ligar', 'Usar esta cor');
+  const cxSalvas = el('div', 'p-caixa');
+  const topoS = el('div', 'p-lin'); topoS.style.minHeight = '0';
+  const bGuardar = el('button', 'p-b', 'Guardar');
+  topoS.append(el('span', null, 'Minhas cores'), bGuardar);
+  const bolinhas = el('div'); bolinhas.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px';
+  cxSalvas.append(topoS, bolinhas, el('div', 'p-info', 'Clique numa cor para usar. Botão direito tira da lista.'));
+  corpo.append(area, matiz, linHex, aplicar, cxSalvas);
+  const desenhar = () => {
+    const c = tela.getContext('2d'), W = tela.width, H = tela.height;
+    const g1 = c.createLinearGradient(0, 0, W, 0); g1.addColorStop(0, '#fff'); g1.addColorStop(1, '#' + hsvHex(h, 1, 1));
+    c.fillStyle = g1; c.fillRect(0, 0, W, H);
+    const g2 = c.createLinearGradient(0, 0, 0, H); g2.addColorStop(0, 'rgba(0,0,0,0)'); g2.addColorStop(1, '#000');
+    c.fillStyle = g2; c.fillRect(0, 0, W, H);
+    mira.style.left = (s * 100) + '%'; mira.style.top = ((1 - v) * 100) + '%';
+    const hex = hsvHex(h, s, v);
+    amostra.style.background = '#' + hex;
+    if (document.activeElement !== inHex) inHex.value = '#' + hex;
+    matiz.value = String(Math.round(h));
+  };
+  const pintarSalvas = () => {
+    bolinhas.replaceChildren(...salvas.map((c, i) => {
+      const b = el('button'); b.title = c;
+      b.style.cssText = `width:24px;height:24px;border-radius:50%;border:1px solid var(--sk-borda2);background:${c};cursor:pointer;padding:0`;
+      b.onclick = () => { const x = hexHsv(c); if (x) { ({ h, s, v } = x); desenhar(); } };
+      b.oncontextmenu = e => { e.preventDefault(); salvas.splice(i, 1); guardar(); pintarSalvas(); };
+      return b;
+    }));
+  };
+  let arrastando = false;
+  const pegar = e => { const r = tela.getBoundingClientRect(); s = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); v = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height)); desenhar(); };
+  area.addEventListener('pointerdown', e => { arrastando = true; area.setPointerCapture(e.pointerId); pegar(e); });
+  area.addEventListener('pointermove', e => { if (arrastando) pegar(e); });
+  area.addEventListener('pointerup', () => { arrastando = false; });
+  matiz.oninput = () => { h = Number(matiz.value); desenhar(); };
+  inHex.onchange = () => { const x = hexHsv(inHex.value); if (x) { ({ h, s, v } = x); } desenhar(); };
+  aplicar.onclick = () => { const hex = hsvHex(h, s, v); _originalSend({ type: 'chat', data: `/color ${hex}` }); dsk.localMsg(`Cor do nome: #${hex}`, `#${hex}`); };
+  bGuardar.onclick = () => { const c = '#' + hsvHex(h, s, v); if (!salvas.includes(c)) { salvas.push(c); if (salvas.length > 18) salvas.shift(); guardar(); pintarSalvas(); } };
+  pintarSalvas();
+  desenhar();
+});
+dsk.colorPicker = skGerente(dsk.corPainel, 'skymer-corpainel');
+window.cp = dsk.colorPicker;
+dsk.setCmd('/colorpicker', () => dsk.corPainel());
 
 dsk.sheep = { enabled: false };
 
@@ -15657,8 +13409,7 @@ dsk.setCmd('/mine', (args) => {
   }
 });
 
-(function () {
-  const EMOJIS = [
+const EMOJIS = [
     '😀','😁','😂','🤣','😃','😄','😅','😆','😉','😊',
     '😋','😎','😍','🥰','😘','😗','😙','😚','🙂','🤗',
     '🤔','🤨','😐','😑','😶','🙄','😏','😣','😥','😮',
@@ -15687,205 +13438,42 @@ dsk.setCmd('/mine', (args) => {
     '😻','😼','😽','🙀','😿','😾','🐶','🐱','🐭','🐹',
     '🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸',
   ];
-
-  let panel = null;
-  let toast = null;
-  let searchTerm = '';
-
-  function showToast(emoji) {
-    if (toast) toast.remove();
-    toast = document.createElement('div');
-    toast.textContent = `${emoji} copiado! Cole com Ctrl+V no chat`;
-    Object.assign(toast.style, {
-      position:      'fixed',
-      bottom:        '130px',
-      left:          '50%',
-      transform:     'translateX(-50%)',
-      background:    '#2ee6a6',
-      color:         '#fff',
-      padding:       '7px 16px',
-      borderRadius:  '20px',
-      fontSize:      '13px',
-      fontFamily:    'sans-serif',
-      fontWeight:    'bold',
-      zIndex:        '100000',
-      pointerEvents: 'none',
-      boxShadow:     '0 4px 12px rgba(0,0,0,0.4)',
-      opacity:       '1',
-      transition:    'opacity 0.4s',
-    });
-    document.body.appendChild(toast);
-    setTimeout(() => { if (toast) toast.style.opacity = '0'; }, 1200);
-    setTimeout(() => { if (toast) { toast.remove(); toast = null; } }, 1700);
-  }
-
-  function sendEmoji(emoji) {
-    navigator.clipboard.writeText(emoji)
-      .then(() => showToast(emoji))
-      .catch(() => {
-
-        const ta = document.createElement('textarea');
-        ta.value = emoji;
-        Object.assign(ta.style, { position: 'fixed', opacity: '0' });
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        ta.remove();
-        showToast(emoji);
-      });
-  }
-
-  function createPanel() {
-    if (panel) { removePanel(); return; }
-
-    panel = document.createElement('div');
-    panel.id = 'dsk-emoji-panel';
-    Object.assign(panel.style, {
-      position:      'fixed',
-      bottom:        '70px',
-      left:          '50%',
-      transform:     'translateX(-50%)',
-      width:         '340px',
-      maxHeight:     '420px',
-      background:    '#11171d',
-      border:        '1px solid #2c3a46',
-      borderRadius:  '12px',
-      boxShadow:     '0 8px 32px rgba(0,0,0,0.6)',
-      zIndex:        '99999',
-      display:       'flex',
-      flexDirection: 'column',
-      overflow:      'hidden',
-      fontFamily:    'sans-serif',
-    });
-
-    const header = document.createElement('div');
-    Object.assign(header.style, {
-      display:        'flex',
-      alignItems:     'center',
-      justifyContent: 'space-between',
-      padding:        '10px 12px 6px',
-      borderBottom:   '1px solid #333',
-    });
-    const title = document.createElement('span');
-    title.textContent = '😀 Clique no emoji para copiar → Cole com Ctrl+V';
-    Object.assign(title.style, { color: '#aaa', fontSize: '11px' });
-
-    const closeBtn = document.createElement('button');
-    closeBtn.textContent = '✕';
-    Object.assign(closeBtn.style, {
-      background: 'none', border: 'none', color: '#aaa',
-      cursor: 'pointer', fontSize: '16px', padding: '0 4px',
-    });
-    closeBtn.onclick = () => removePanel();
-    header.appendChild(title);
-    header.appendChild(closeBtn);
-
-    const searchWrap = document.createElement('div');
-    Object.assign(searchWrap.style, { padding: '8px 12px' });
-    const searchInput = document.createElement('input');
-    searchInput.placeholder = '🔍 Buscar...';
-    Object.assign(searchInput.style, {
-      width:        '100%',
-      boxSizing:    'border-box',
-      padding:      '6px 10px',
-      borderRadius: '8px',
-      border:       '1px solid #2c3a46',
-      background:   '#1b242d',
-      color:        '#fff',
-      fontSize:     '13px',
-      outline:      'none',
-    });
-    searchInput.oninput = () => {
-      searchTerm = searchInput.value.toLowerCase();
-      renderEmojis();
-    };
-    searchWrap.appendChild(searchInput);
-
-    const grid = document.createElement('div');
-    grid.id = 'dsk-emoji-grid';
-    Object.assign(grid.style, {
-      display:   'flex',
-      flexWrap:  'wrap',
-      gap:       '4px',
-      padding:   '6px 12px 12px',
-      overflowY: 'auto',
-      maxHeight: '300px',
-    });
-
-    panel.appendChild(header);
-    panel.appendChild(searchWrap);
-    panel.appendChild(grid);
-    document.body.appendChild(panel);
-
-    renderEmojis();
-
-    setTimeout(() => {
-      document.addEventListener('mousedown', outsideClick);
-    }, 100);
-  }
-
-  function renderEmojis() {
-    const grid = document.getElementById('dsk-emoji-grid');
-    if (!grid) return;
-    grid.innerHTML = '';
-
-    const filtered = searchTerm
-      ? EMOJIS.filter(e => e.includes(searchTerm))
-      : EMOJIS;
-
-    if (filtered.length === 0) {
-      const empty = document.createElement('div');
-      empty.textContent = 'Nenhum emoji encontrado';
-      Object.assign(empty.style, { color: '#888', fontSize: '13px', padding: '8px' });
-      grid.appendChild(empty);
-      return;
-    }
-
-    filtered.forEach(emoji => {
-      const btn = document.createElement('button');
-      btn.textContent = emoji;
-      btn.title = 'Clique para copiar';
-      Object.assign(btn.style, {
-        background:   'none',
-        border:       '1px solid transparent',
-        borderRadius: '6px',
-        fontSize:     '22px',
-        cursor:       'pointer',
-        padding:      '4px',
-        lineHeight:   '1',
-        transition:   'background 0.1s, border-color 0.1s',
-      });
-      btn.onmouseenter = () => {
-        btn.style.background  = '#1b242d';
-        btn.style.borderColor = '#555';
-      };
-      btn.onmouseleave = () => {
-        btn.style.background  = 'none';
-        btn.style.borderColor = 'transparent';
-      };
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        sendEmoji(emoji);
-      };
-      grid.appendChild(btn);
-    });
-  }
-
-  function removePanel() {
-    document.removeEventListener('mousedown', outsideClick);
-    if (panel) { panel.remove(); panel = null; }
-    searchTerm = '';
-  }
-
-  function outsideClick(e) {
-    if (panel && !panel.contains(e.target)) removePanel();
-  }
-
-  dsk.setCmd('/emoji', () => {
-    if (panel) removePanel(); else createPanel();
+const EMOJI_GRUPOS = [['Rostos', 0, 100], ['Mãos', 100, 130], ['Corações', 130, 150], ['Coisas', 150, 210], ['Natureza', 210, 230], ['Comida', 230, 250], ['Bichos', 250, 270]];
+dsk.emojiPainel = skMiniPainel('skymer-emojipainel', 'Emojis', 'sorriso', (corpo, el) => {
+  let grupo = 0;
+  const abas = el('div', 'p-btns');
+  const grade = el('div');
+  grade.style.cssText = 'display:grid;grid-template-columns:repeat(8,1fr);gap:2px';
+  const aviso = el('div', 'p-info', 'Clique para copiar e cole no chat com Ctrl+V.');
+  const botoesAba = EMOJI_GRUPOS.map(([nome], i) => {
+    const b = el('button', 'p-b', nome); b.style.cssText = 'height:26px;padding:0 9px;font-size:11px';
+    b.onclick = () => { grupo = i; mostrar(); };
+    abas.append(b);
+    return b;
   });
-
-})();
+  const copiar = e => {
+    const ok = () => { aviso.textContent = `${e} copiado. Cole no chat com Ctrl+V.`; };
+    navigator.clipboard.writeText(e).then(ok).catch(() => {
+      const ta = document.createElement('textarea'); ta.value = e; ta.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); ok();
+    });
+  };
+  function mostrar() {
+    botoesAba.forEach((b, i) => b.classList.toggle('sel', i === grupo));
+    const [, a, z] = EMOJI_GRUPOS[grupo];
+    grade.replaceChildren(...EMOJIS.slice(a, z).map(e => {
+      const b = el('button', null, e);
+      b.style.cssText = 'height:34px;font-size:20px;line-height:1;border-radius:var(--sk-r1);border:1px solid transparent;background:transparent;cursor:pointer;padding:0';
+      b.onmouseenter = () => { b.style.background = 'var(--sk-hover)'; };
+      b.onmouseleave = () => { b.style.background = 'transparent'; };
+      b.onclick = ev => { ev.stopPropagation(); copiar(e); };
+      return b;
+    }));
+  }
+  corpo.append(abas, grade, aviso);
+  mostrar();
+});
+dsk.setCmd('/emoji', () => dsk.emojiPainel());
 
 var autoSpeedHack = false;
 var speedHackInterval2 = null;
@@ -16763,201 +14351,41 @@ async function xSSDHuntRepair() {
   }
 }
 
-(function () {
-  let ssdhPanel = null;
-  let _drag_move_fn = null, _drag_end_fn = null;
-
-  const ssdhm = {
-    get visible() { return !!ssdhPanel; },
-    set visible(v) { if (!v && ssdhPanel) removePanel(); else if (v && !ssdhPanel) createPanel(); },
-  };
-  dsk.ssdhuntManager = ssdhm;
-
-  dsk.on('postLoop', () => {
-    if (!ssdhPanel) return;
-    const q   = k => ssdhPanel.querySelector(`[data-ssdhm="${k}"]`);
-    const set = (k, v) => { const el = q(k); if (el && el._skV !== v) { el._skV = v; el.textContent = v; } };
-    const wp    = xTemp[182] ?? 0;
-    const maxWp = xTemp[183] ?? 25;
-    set('status', dsk.ssdhunt?.enabled ? '🟢 Ativo' : '🔴 Pausado');
-    set('wp',     `WP: ${wp} / ${maxWp}`);
-    set('rep',    `Voltas: ${window.RepTimer ?? 0} / ${window.wcaveRepVoltas ?? 1}`);
-    set('needs',  window.xNeedsRep ? '🔧 Reparando...' : '✅ OK');
-    set('hp',     `HP: ${hp_status?.val?.toFixed(1) ?? '-'}%`);
-    set('hunger', `Fome: ${hunger_status?.val?.toFixed(1) ?? '-'}%`);
-    set('mob',    `Mob: ${xTemp[13]?.name ?? 'nenhum'}`);
-    set('kills',  `Kills: ${window.ssdhStat?.kills ?? 0}`);
-    set('repairs',`Reparos: ${window.ssdhStat?.repairoTotal ?? 0}`);
-    set('myst',   `Myst: +${window.ssdhStat?.totalMyst ?? 0}`);
-    const ssdhMph = window.ssdhStat?.mystPerHour ?? 0;
-    set('mph', ssdhMph >= 1000 ? `Myst/h: ${(ssdhMph/1000).toFixed(1)}M` : `Myst/h: ${ssdhMph}k`);
-    if (window.ssdhStat?.timerRunning) {
-      const elapsed = Math.floor((window.ssdhStat.totalTime + (Date.now() - window.ssdhStat.timerStart)) / 1000);
-      const h = Math.floor(elapsed/3600), m = Math.floor((elapsed%3600)/60), s = elapsed%60;
-      set('time', `Tempo: ${h>0?h+'h ':''}${m}m ${s}s`);
-    }
-  });
-
-  function createPanel() {
-    if (ssdhPanel) { removePanel(); return; }
-
-    ssdhPanel = document.createElement('div');
-    Object.assign(ssdhPanel.style, {
-      position: 'fixed', top: '80px', left: '50%',
-      transform: 'translateX(-50%)', width: '280px',
-      background: '#11171d', border: '1px solid #555',
-      borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.7)',
-      zIndex: '99997', fontFamily: '"Segoe UI", Verdana, sans-serif', userSelect: 'none',
-    });
-
-    const header = document.createElement('div');
-    Object.assign(header.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '8px 10px', background: '#1b242d',
-      borderRadius: '10px 10px 0 0', cursor: 'move', borderBottom: '1px solid #2c3a46',
-    });
-    const title = document.createElement('span');
-    title.textContent = '🗡️ SSD Hunt Config';
-    Object.assign(title.style, { color: '#ff6b6b', fontWeight: 'bold', fontSize: '13px' });
-    const closeBtn = document.createElement('button');
-    closeBtn.textContent = '✕';
-    Object.assign(closeBtn.style, { background: 'none', border: 'none', color: '#aaa', cursor: 'pointer', fontSize: '15px', padding: '0 2px' });
-    closeBtn.onclick = () => removePanel();
-    header.appendChild(title); header.appendChild(closeBtn);
-
-    let dragging = false, ox = 0, oy = 0;
-    header.addEventListener('mousedown', _startDrag);
-    header.addEventListener('touchstart', _startDrag, { passive: false });
-    function _startDrag(e) {
-      if (e.target === closeBtn) return;
-      e.preventDefault(); dragging = true;
-      const _xy = _getXY(e);
-      ox = _xy.x - ssdhPanel.getBoundingClientRect().left;
-      oy = _xy.y - ssdhPanel.getBoundingClientRect().top;
-      ssdhPanel.style.transform = 'none';
-    }
-    _drag_move_fn = (e) => { if (!dragging) return; const _xy = _getXY(e); ssdhPanel.style.left = (_xy.x - ox) + 'px'; ssdhPanel.style.top = (_xy.y - oy) + 'px'; };
-    _drag_end_fn  = () => { dragging = false; };
-    window.addEventListener('mousemove',  _drag_move_fn);
-    window.addEventListener('touchmove',  _drag_move_fn, { passive: false });
-    window.addEventListener('mouseup',  _drag_end_fn);
-    window.addEventListener('touchend', _drag_end_fn);
-
-    const body = document.createElement('div');
-    Object.assign(body.style, { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '6px' });
-
-    const statusKeys = [
-      ['status', '🔴 Pausado'],
-      ['wp',     'WP: 0 / 25'],
-      ['rep',    'Voltas: 0 / 1'],
-      ['needs',  '✅ OK'],
-      ['hp',     'HP: -'],
-      ['hunger', 'Fome: -'],
-      ['mob',    'Mob: -'],
-      ['kills',  'Kills: 0'],
-      ['repairs','Reparos: 0'],
-      ['myst',   'Myst: +0'],
-      ['mph',    'Myst/h: 0k'],
-      ['time',   'Tempo: 0m 0s'],
-    ];
-    const statusBox = document.createElement('div');
-    Object.assign(statusBox.style, { background: '#0b1015', borderRadius: '7px', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: '3px' });
-    statusKeys.forEach(([key, initial]) => {
-      const el = document.createElement('div');
-      el.dataset.ssdhm = key; el.textContent = initial;
-      Object.assign(el.style, { color: '#ddd', fontSize: '11px' });
-      statusBox.appendChild(el);
-    });
-    body.appendChild(statusBox);
-
-    const voltasRow = document.createElement('div');
-    Object.assign(voltasRow.style, { background: '#1b242d', borderRadius: '7px', padding: '7px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' });
-    const voltasLbl = document.createElement('div');
-    const voltasTitle2 = document.createElement('div');
-    voltasTitle2.textContent = 'Voltas p/ reparar';
-    Object.assign(voltasTitle2.style, { color: '#aaa', fontSize: '10px', marginBottom: '2px' });
-    const voltasVal = document.createElement('div');
-    voltasVal.dataset.ssdhm = 'voltasVal';
-    voltasVal.textContent   = `Voltas: ${window.wcaveRepVoltas ?? 1}`;
-    Object.assign(voltasVal.style, { color: '#ff6b6b', fontSize: '11px' });
-    voltasLbl.appendChild(voltasTitle2); voltasLbl.appendChild(voltasVal);
-    const voltasBtns = document.createElement('div');
-    Object.assign(voltasBtns.style, { display: 'flex', gap: '4px' });
-    function makeBtn(txt, fn) {
-      const b = document.createElement('button');
-      b.textContent = txt;
-      Object.assign(b.style, { padding: '3px 10px', borderRadius: '5px', border: '1px solid #555', background: '#0f151b', color: '#fff', cursor: 'pointer', fontSize: '12px' });
-      b.onmouseenter = () => b.style.background = '#26323d';
-      b.onmouseleave = () => b.style.background = '#0f151b';
-      b.onclick = fn; return b;
-    }
-    voltasBtns.appendChild(makeBtn('-', () => { if ((window.wcaveRepVoltas ?? 1) > 1) window.wcaveRepVoltas--; voltasVal.textContent = `Voltas: ${window.wcaveRepVoltas}`; }));
-    voltasBtns.appendChild(makeBtn('+', () => { window.wcaveRepVoltas = (window.wcaveRepVoltas ?? 1) + 1; voltasVal.textContent = `Voltas: ${window.wcaveRepVoltas}`; }));
-    voltasRow.appendChild(voltasLbl); voltasRow.appendChild(voltasBtns);
-    body.appendChild(voltasRow);
-
-    const repRow = document.createElement('div');
-    Object.assign(repRow.style, { background: '#1b242d', borderRadius: '7px', padding: '7px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' });
-    const repLbl = document.createElement('div');
-    repLbl.textContent = 'Modo de reparo';
-    Object.assign(repLbl.style, { color: '#aaa', fontSize: '11px' });
-    const repBtn = document.createElement('button');
-    repBtn.textContent = dsk.ssdhunt?.repairInPlace ? 'in-place' : 'fixo';
-    Object.assign(repBtn.style, { padding: '4px 12px', borderRadius: '5px', border: '1px solid #8fa3b3', background: '#0f151b', color: '#8fa3b3', cursor: 'pointer', fontSize: '11px' });
-    repBtn.onmouseenter = () => repBtn.style.background = '#26323d';
-    repBtn.onmouseleave = () => repBtn.style.background = '#0f151b';
-    repBtn.onclick = () => {
-      if (dsk.ssdhunt) dsk.ssdhunt.repairInPlace = !dsk.ssdhunt.repairInPlace;
-      repBtn.textContent = dsk.ssdhunt?.repairInPlace ? 'in-place' : 'fixo';
-      dsk.localMsg(`SSD Hunt reparo: ${repBtn.textContent}`, '#0ff');
-    };
-    repRow.appendChild(repLbl); repRow.appendChild(repBtn);
-    body.appendChild(repRow);
-
-    const actRow = document.createElement('div');
-    Object.assign(actRow.style, { display: 'flex', gap: '6px' });
-    function makeActionBtn(txt, color, fn) {
-      const b = document.createElement('button');
-      b.textContent = txt;
-      Object.assign(b.style, { flex: '1', padding: '7px 0', borderRadius: '7px', border: `1px solid ${color}`, background: '#0f151b', color: color, cursor: 'pointer', fontFamily: '"Segoe UI", Verdana, sans-serif', fontSize: '10px' });
-      b.onmouseenter = () => b.style.background = '#1b242d';
-      b.onmouseleave = () => b.style.background = '#0f151b';
-      b.onclick = fn; return b;
-    }
-    actRow.appendChild(makeActionBtn('↺ Reset Stats', '#ff0', () => {
-      window.ssdhStat = { kills:0, startMyst: jv.upgrade_number??0, totalMyst:0, mystPerHour:0, timerStart: Date.now(), totalTime:0, timerRunning: !!dsk.ssdhunt?.enabled, repairoTotal:0 };
+dsk.ssdPainel = skPainelCaca({
+  id: 'skymer-ssdpainel', titulo: 'Caça · SSD', icone: 'sol', cmd: '/ssdhunt', ligado: () => !!dsk.ssdhunt?.enabled,
+  campos: [['estado', 'Estado'], ['alvo', 'Alvo'], ['kills', 'Abates'], ['rota', 'Ponto da rota'], ['voltas', 'Voltas'], ['ferramenta', 'Ferramenta'], ['consertos', 'Consertos'], ['vida', 'Vida'], ['fome', 'Fome'], ['myst', 'Myst ganho'], ['mph', 'Myst por hora'], ['tempo', 'Tempo']],
+  dados: () => skCacaDados(window.ssdhStat, xTemp[182], xTemp[183] ?? 25, window.RepTimer, window.wcaveRepVoltas ?? 1, window.xNeedsRep, !!dsk.ssdhunt?.enabled),
+  voltas: { get: () => window.wcaveRepVoltas ?? 1, set: v => { window.wcaveRepVoltas = v; } },
+  extra: el => {
+    const lin = el('div', 'p-lin');
+    const fixo = el('button', 'p-b', 'Ponto fixo'), aqui = el('button', 'p-b', 'Onde estiver');
+    fixo.title = 'Vai até o lugar de conserto da rota';
+    aqui.title = 'Conserta ali mesmo, sem sair do lugar';
+    const pintar = () => { const ip = !!dsk.ssdhunt?.repairInPlace; fixo.classList.toggle('sel', !ip); aqui.classList.toggle('sel', ip); };
+    fixo.onclick = () => { if (dsk.ssdhunt) dsk.ssdhunt.repairInPlace = false; pintar(); };
+    aqui.onclick = () => { if (dsk.ssdhunt) dsk.ssdhunt.repairInPlace = true; pintar(); };
+    pintar();
+    lin.append(el('span', null, 'Consertar em'), fixo, aqui);
+    return lin;
+  },
+  acoes: [
+    ['Zerar contagem', () => {
+      window.ssdhStat = { kills: 0, startMyst: jv.upgrade_number ?? 0, totalMyst: 0, mystPerHour: 0, timerStart: Date.now(), totalTime: 0, timerRunning: !!dsk.ssdhunt?.enabled, repairoTotal: 0 };
       window.RepTimer = 0; window.xNeedsRep = false;
-      dsk.localMsg('SSD Hunt: stats resetados!', '#ff0');
-    }));
-    actRow.appendChild(makeActionBtn('🗺️ Reset WP', '#888', () => {
+      dsk.localMsg('SSD: contagem zerada', '#9cf');
+    }, 'Zera abates, myst, tempo e consertos'],
+    ['Recomeçar rota', () => {
       xTemp[182] = undefined;
       window.WCPosListX = new Array(26).fill(0);
       window.WCPosListY = new Array(26).fill(0);
       window.RepTimer = 0; window.xNeedsRep = false;
-      dsk.localMsg('SSD Hunt: waypoints resetados!', '#fa5');
-    }));
-    actRow.appendChild(makeActionBtn('🔧 Forçar Rep', '#0cf', () => {
-      window.xNeedsRep = true;
-      dsk.localMsg('SSD Hunt: reparo forçado!', '#ff0');
-    }));
-    body.appendChild(actRow);
-
-    ssdhPanel.appendChild(header);
-    ssdhPanel.appendChild(body);
-    document.body.appendChild(ssdhPanel);
-  }
-
-  function removePanel() {
-    if (_drag_move_fn) { window.removeEventListener('mousemove', _drag_move_fn); window.removeEventListener('touchmove', _drag_move_fn); }
-    if (_drag_end_fn)  { window.removeEventListener('mouseup', _drag_end_fn);   window.removeEventListener('touchend', _drag_end_fn); }
-    if (ssdhPanel) { ssdhPanel.remove(); ssdhPanel = null; }
-  }
-
-  dsk.setCmd('/ssdhuntconfig', () => {
-    if (ssdhPanel) { removePanel(); dsk.localMsg('SSD Hunt Config: Fechado', '#f55'); }
-    else           { createPanel(); dsk.localMsg('SSD Hunt Config: Aberto',  '#5f5'); }
-  });
-})();
+      dsk.localMsg('SSD: rota volta para o primeiro ponto', '#9cf');
+    }],
+    ['Consertar agora', () => { window.xNeedsRep = true; dsk.localMsg('SSD: vai consertar agora', '#9cf'); }],
+  ],
+});
+dsk.ssdhuntManager = skGerente(dsk.ssdPainel, 'skymer-ssdpainel');
+dsk.setCmd('/ssdhuntconfig', () => dsk.ssdPainel());
 
 window.deathLog = (() => {
   try {
@@ -17012,7 +14440,7 @@ dsk.on('postPacket:pkg', packet => {
       if (window.deathLog.length > 10) window.deathLog.pop();
       deathLogSave();
 
-      dsk.localMsg('💀 Morte registrada! ' + map + ' — ' + x + ',' + y, '#f55');
+      dsk.localMsg('Morte registrada! ' + map + ' — ' + x + ',' + y, '#f55');
       if (dsk.deathManager && !dsk.deathManager.visible) dsk.deathManager.visible = true;
     });
   } catch(e) { console.log('[DeathTracker] erro:', e); }
@@ -17037,201 +14465,55 @@ dsk.setCmd('/deathtest', () => {
   if (window.deathLog.length > 10) window.deathLog.pop();
   deathLogSave();
 
-  dsk.localMsg('💀 Morte registrada! ' + entry.map + ' — ' + entry.x + ',' + entry.y, '#f55');
+  dsk.localMsg('Morte registrada! ' + entry.map + ' — ' + entry.x + ',' + entry.y, '#f55');
   if (dsk.deathManager && !dsk.deathManager.visible) dsk.deathManager.visible = true;
   dsk.localMsg('Death Tracker: teste executado!', '#ff0');
 });
 
-(function () {
-  let dtPanel = null;
-
-  const dtm = {
-    get visible() { return !!dtPanel; },
-    set visible(v) { if (!v && dtPanel) removePanel(); else if (v && !dtPanel) createPanel(); },
+dsk.mortesPainel = skMiniPainel('skymer-mortespainel', 'Onde morri', 'caveira', (corpo, el) => {
+  const lista = el('div');
+  lista.id = 'dsk-death-list';
+  lista.style.cssText = 'display:flex;flex-direction:column;gap:6px';
+  const bs = el('div', 'p-btns');
+  const apagar = el('button', 'p-b', 'Apagar histórico');
+  apagar.style.flex = '1';
+  let confirmar = 0;
+  apagar.onclick = () => {
+    if (Date.now() - confirmar > 3000) { confirmar = Date.now(); apagar.textContent = 'Clique de novo para apagar'; return; }
+    window.deathLog = []; deathLogSave(); confirmar = 0; apagar.textContent = 'Apagar histórico'; ultimo = ''; atualizar();
   };
-  dsk.deathManager = dtm;
-
-  function createPanel() {
-    if (dtPanel) { removePanel(); return; }
-
-    dtPanel = document.createElement('div');
-    Object.assign(dtPanel.style, {
-      position: 'fixed', top: '80px', left: '50%',
-      transform: 'translateX(-50%)',
-      width: '320px',
-      background: '#11171d', border: '1px solid #c0392b',
-      borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.8)',
-      zIndex: '99997', fontFamily: '"Segoe UI", Verdana, sans-serif', userSelect: 'none',
-    });
-
-    const header = document.createElement('div');
-    Object.assign(header.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '8px 10px', background: '#2a1a1a',
-      borderRadius: '10px 10px 0 0', cursor: 'move', borderBottom: '1px solid #c0392b',
-    });
-    const title = document.createElement('span');
-    title.textContent = '💀 Death Tracker';
-    Object.assign(title.style, { color: '#ff6b6b', fontWeight: 'bold', fontSize: '13px' });
-    const closeBtn = document.createElement('button');
-    closeBtn.textContent = '✕';
-    Object.assign(closeBtn.style, { background: 'none', border: 'none', color: '#aaa', cursor: 'pointer', fontSize: '15px', padding: '0 2px' });
-    closeBtn.onclick = () => removePanel();
-    header.appendChild(title); header.appendChild(closeBtn);
-
-    let dragging = false, ox = 0, oy = 0;
-    header.addEventListener('mousedown', _startDrag);
-    header.addEventListener('touchstart', _startDrag, { passive: false });
-    function _startDrag(e) {
-      if (e.target === closeBtn) return;
-      e.preventDefault(); dragging = true;
-      const _xy = _getXY(e);
-      ox = _xy.x - dtPanel.getBoundingClientRect().left;
-      oy = _xy.y - dtPanel.getBoundingClientRect().top;
-      dtPanel.style.transform = 'none';
-    }
-    const _mvFn = (e) => { if (!dragging) return; const _xy = _getXY(e); dtPanel.style.left = (_xy.x - ox) + 'px'; dtPanel.style.top = (_xy.y - oy) + 'px'; };
-    const _upFn = () => { dragging = false; };
-    window.addEventListener('mousemove',  _mvFn);
-    window.addEventListener('touchmove',  _mvFn, { passive: false });
-    window.addEventListener('mouseup',  _upFn);
-    window.addEventListener('touchend', _upFn);
-
-    const body = document.createElement('div');
-    Object.assign(body.style, { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '6px' });
-
-    const listBox = document.createElement('div');
-    Object.assign(listBox.style, {
-      background: '#0b1015', borderRadius: '7px', padding: '8px 10px',
-      display: 'flex', flexDirection: 'column', gap: '8px',
-      maxHeight: '340px', overflowY: 'auto',
-    });
-    listBox.id = 'dsk-death-list';
-
-    function renderList() {
-      listBox.innerHTML = '';
-      if (window.deathLog.length === 0) {
-        const empty = document.createElement('div');
-        empty.textContent = 'Nenhuma morte registrada.';
-        Object.assign(empty.style, { color: '#555', fontSize: '11px', textAlign: 'center', padding: '8px' });
-        listBox.appendChild(empty);
-        return;
-      }
-
-      window.deathLog.forEach((entry, idx) => {
-        const card = document.createElement('div');
-        Object.assign(card.style, {
-          background: idx === 0 ? '#2a1010' : '#0f151b',
-          borderRadius: '6px', padding: '8px 10px',
-          borderLeft: `3px solid ${idx === 0 ? '#ff5c7a' : '#2c3a46'}`,
-        });
-
-        const topRow = document.createElement('div');
-        Object.assign(topRow.style, { display: 'flex', justifyContent: 'space-between', marginBottom: '4px' });
-
-        const charEl = document.createElement('span');
-        charEl.textContent = `💀 ${entry.char}`;
-        Object.assign(charEl.style, { color: idx === 0 ? '#ff6b6b' : '#aaa', fontSize: '11px', fontWeight: 'bold' });
-
-        const timeEl = document.createElement('span');
-        timeEl.textContent = entry.time;
-        Object.assign(timeEl.style, { color: '#555', fontSize: '9px' });
-
-        topRow.appendChild(charEl); topRow.appendChild(timeEl);
-
-        const mapRow = document.createElement('div');
-        mapRow.textContent = `🗺 ${entry.map}`;
-        Object.assign(mapRow.style, { color: '#ccc', fontSize: '10px', marginBottom: '3px' });
-
-        if (entry.msg) {
-          const msgEl = document.createElement('div');
-          msgEl.textContent = entry.msg;
-          Object.assign(msgEl.style, { color: '#888', fontSize: '9px', marginBottom: '3px', fontStyle: 'italic' });
-          card.appendChild(msgEl);
-        }
-
-        const coordRow = document.createElement('div');
-        Object.assign(coordRow.style, { display: 'flex', alignItems: 'center', justifyContent: 'space-between' });
-
-        const coords = document.createElement('span');
-        coords.textContent = `📍 X: ${entry.x}  Y: ${entry.y}`;
-        Object.assign(coords.style, { color: '#01ffe6', fontSize: '11px', fontWeight: 'bold' });
-
-        const copyBtn = document.createElement('button');
-        copyBtn.textContent = '📋 Copiar';
-        Object.assign(copyBtn.style, {
-          padding: '2px 8px', borderRadius: '4px', border: '1px solid #2c3a46',
-          background: '#1b242d', color: '#aaa', cursor: 'pointer', fontSize: '9px',
-        });
-        copyBtn.onmouseenter = () => copyBtn.style.background = '#26323d';
-        copyBtn.onmouseleave = () => copyBtn.style.background = '#1b242d';
-        copyBtn.onclick = () => {
-          navigator.clipboard?.writeText(`${entry.char} morreu em ${entry.map} — X:${entry.x} Y:${entry.y} (${entry.time})`)
-            .then(() => dsk.localMsg('Death Tracker: copiado!', '#5f5'))
-            .catch(() => {});
-        };
-
-        coordRow.appendChild(coords); coordRow.appendChild(copyBtn);
-
-        card.appendChild(topRow);
-        card.appendChild(mapRow);
-        card.appendChild(coordRow);
-        listBox.appendChild(card);
-      });
-    }
-
-    renderList();
-    body.appendChild(listBox);
-
-    const actRow = document.createElement('div');
-    Object.assign(actRow.style, { display: 'flex', gap: '6px' });
-
-    function makeActionBtn(txt, color, fn) {
-      const b = document.createElement('button');
-      b.textContent = txt;
-      Object.assign(b.style, {
-        flex: '1', padding: '7px 0', borderRadius: '7px',
-        border: `1px solid ${color}`, background: '#0f151b',
-        color: color, cursor: 'pointer', fontFamily: '"Segoe UI", Verdana, sans-serif', fontSize: '10px',
-      });
-      b.onmouseenter = () => b.style.background = '#1b242d';
-      b.onmouseleave = () => b.style.background = '#0f151b';
-      b.onclick = fn;
-      return b;
-    }
-
-    actRow.appendChild(makeActionBtn('🗑 Resetar Histórico', '#ff5c7a', () => {
-      window.deathLog = [];
-      deathLogSave();
-      renderList();
-      dsk.localMsg('Death Tracker: histórico resetado!', '#ff0');
+  bs.append(apagar);
+  corpo.append(el('div', 'p-info', 'Sempre ligado: cada morte fica anotada aqui com o lugar exato.'), lista, bs);
+  let ultimo = '';
+  function atualizar() {
+    const log = window.deathLog || [];
+    const chave = log.length + '|' + (log[0] ? log[0].time : '');
+    if (chave === ultimo) return;
+    ultimo = chave;
+    if (!log.length) { const v = el('div', 'p-info', 'Nenhuma morte anotada ainda.'); v.style.textAlign = 'center'; lista.replaceChildren(v); return; }
+    lista.replaceChildren(...log.map((m, i) => {
+      const c = el('div', 'p-caixa');
+      if (i === 0) c.style.borderColor = 'rgba(241,107,120,.45)';
+      const l1 = el('div', 'p-lin'); l1.style.minHeight = '0';
+      const nome = el('span', null, m.char); nome.style.cssText = 'flex:1;font-weight:600;color:' + (i === 0 ? 'var(--sk-err)' : 'var(--sk-t1)');
+      const hora = el('span', 'p-info', m.time); hora.style.fontSize = '11px';
+      l1.append(nome, hora);
+      const l2 = el('div', 'p-info', m.map);
+      const l3 = el('div', 'p-lin'); l3.style.minHeight = '0';
+      const pos = el('span', 'p-val', `${m.x}, ${m.y}`); pos.style.flex = '1';
+      const cop = el('button', 'p-b', 'Copiar');
+      cop.onclick = () => navigator.clipboard?.writeText(`${m.char} morreu em ${m.map}, posição ${m.x}, ${m.y} (${m.time})`).then(() => dsk.localMsg('Copiado', '#9cf')).catch(() => {});
+      l3.append(pos, cop);
+      c.append(l1, l2);
+      if (m.msg) { const t = el('div', 'p-info', m.msg); t.style.cssText = 'font-size:11px;font-style:italic'; c.append(t); }
+      c.append(l3);
+      return c;
     }));
-
-    actRow.appendChild(makeActionBtn('↺ Atualizar', '#0cf', () => {
-      renderList();
-    }));
-
-    body.appendChild(actRow);
-
-    const footer = document.createElement('div');
-    footer.textContent = '⚡ Sempre ativo — registra mortes automaticamente';
-    Object.assign(footer.style, { color: '#2c3a46', fontSize: '9px', textAlign: 'center', paddingTop: '2px' });
-    body.appendChild(footer);
-
-    dtPanel.appendChild(header);
-    dtPanel.appendChild(body);
-    document.body.appendChild(dtPanel);
   }
-
-  function removePanel() {
-    if (dtPanel) { dtPanel.remove(); dtPanel = null; }
-  }
-
-  dsk.setCmd('/deathtracker', () => {
-    if (dtPanel) { removePanel(); dsk.localMsg('Death Tracker: Fechado', '#f55'); }
-    else         { createPanel(); dsk.localMsg('Death Tracker: Aberto', '#5f5'); }
-  });
-})();
+  return atualizar;
+});
+dsk.deathManager = skGerente(dsk.mortesPainel, 'skymer-mortespainel');
+dsk.setCmd('/deathtracker', () => dsk.mortesPainel());
 
 window.currentQuest  = jv.quest?.hunting || null;
 window.questInterval = null;
@@ -17300,10 +14582,10 @@ dsk.questHud.label.on('pointerupoutside', () => { dsk.questHud.dragging = false;
 dsk.on('postLoop', () => {
   if (!dsk.questHud.enabled) return;
   const quest = currentQuest;
-  if (!quest) { dsk.questHud.label.text = '📜 Sem quest ativa'; return; }
+  if (!quest) { dsk.questHud.label.text = 'Sem missão ativa'; return; }
   const match   = quest.desc.match(/Defeat an? (.+?) \d+ times/i);
   const mobName = match ? match[1] : quest.name;
-  dsk.questHud.label.text = `📜 ${mobName}: ${quest.prog || '0/0'}`;
+  dsk.questHud.label.text = `Missão: ${mobName} ${quest.prog || '0/0'}`;
 });
 
 dsk.setCmd('/questtext', () => {
@@ -17368,272 +14650,65 @@ dsk.on('postPacket:pkg', packet => {
   } catch (e) {}
 });
 
-(function () {
-  let qhPanel = null;
-
-  window.qhUpdateHudBtn = () => {
-    if (!qhPanel) return;
-    const btn = qhPanel.querySelector('[data-qh="hudBtn"]');
-    if (!btn) return;
-    const on = dsk.questHud.enabled;
-    btn.textContent    = on ? '👁 HUD: ON' : '👁 HUD: OFF';
-    btn.style.color    = on ? '#5f5' : '#aaa';
-    btn.style.border   = `1px solid ${on ? '#5f5' : '#555'}`;
-  };
-
-  window.qhRender = () => {
-    if (!qhPanel) return;
-    const listEl   = qhPanel.querySelector('[data-qh="list"]');
-    const statusEl = qhPanel.querySelector('[data-qh="status"]');
-    if (!listEl) return;
-
-    listEl.innerHTML = '';
-    const data = dsk.questHub.data;
-
-    if (!data || Object.keys(data).length === 0) {
-      const empty = document.createElement('div');
-      empty.textContent = 'Nenhuma quest ativa.';
-      Object.assign(empty.style, {
-        color: '#555', fontSize: '11px',
-        textAlign: 'center', padding: '16px 0',
-      });
-      listEl.appendChild(empty);
-      if (statusEl) statusEl.textContent = '';
-      return;
-    }
-
-    Object.entries(data).forEach(([category, quest]) => {
-      if (!quest) return;
-
-      const prog    = quest.prog || '0/0';
-      const parts   = prog.split('/');
-      const current = parseInt(parts[0]) || 0;
-      const total   = parseInt(parts[1]) || 1;
-      const pct     = Math.min(100, Math.round((current / total) * 100));
-      const mobMatch = (quest.desc || '').match(/Defeat (?:a |an )?(.+?) \d+/i);
-      const mobName  = mobMatch ? mobMatch[1] : '?';
-
-      const card = document.createElement('div');
-      Object.assign(card.style, {
-        background: '#0b1015', borderRadius: '7px',
-        padding: '10px 12px', borderLeft: '3px solid #01ffe6',
-      });
-
-      const topRow = document.createElement('div');
-      Object.assign(topRow.style, {
-        display: 'flex', justifyContent: 'space-between',
-        alignItems: 'center', marginBottom: '6px',
-      });
-      const nameEl = document.createElement('span');
-      nameEl.textContent = quest.name || 'Quest';
-      Object.assign(nameEl.style, { color: '#01ffe6', fontSize: '12px', fontWeight: 'bold' });
-
-      const catEl = document.createElement('span');
-      catEl.textContent = category.charAt(0).toUpperCase() + category.slice(1);
-      Object.assign(catEl.style, {
-        color: '#555', fontSize: '9px',
-        background: '#1b242d', padding: '2px 6px', borderRadius: '4px',
-      });
-      topRow.appendChild(nameEl);
-      topRow.appendChild(catEl);
-
-      const mobRow = document.createElement('div');
-      Object.assign(mobRow.style, { marginBottom: '6px' });
-      const mobLabel = document.createElement('span');
-      mobLabel.textContent = 'Alvo: ';
-      Object.assign(mobLabel.style, { color: '#888', fontSize: '11px' });
-      const mobVal = document.createElement('span');
-      mobVal.textContent = mobName;
-      Object.assign(mobVal.style, { color: '#fff', fontSize: '11px', fontWeight: 'bold' });
-      mobRow.appendChild(mobLabel);
-      mobRow.appendChild(mobVal);
-
-      const descEl = document.createElement('div');
-      descEl.textContent = quest.desc || '';
-      Object.assign(descEl.style, {
-        color: '#555', fontSize: '9px',
-        fontStyle: 'italic', marginBottom: '8px',
-      });
-
-      const barWrap = document.createElement('div');
-      Object.assign(barWrap.style, { display: 'flex', alignItems: 'center', gap: '8px' });
-      const barBg   = document.createElement('div');
-      Object.assign(barBg.style, {
-        flex: '1', height: '8px',
-        background: '#1b242d', borderRadius: '4px', overflow: 'hidden',
-      });
-      const barFill = document.createElement('div');
-      Object.assign(barFill.style, {
-        width: pct + '%', height: '100%',
-        background: pct === 100 ? '#2ee6a6' : '#01ffe6',
-        borderRadius: '4px',
-      });
-      barBg.appendChild(barFill);
-      const progEl = document.createElement('span');
-      progEl.textContent = prog;
-      Object.assign(progEl.style, {
-        color: pct === 100 ? '#2ee6a6' : '#01ffe6',
-        fontSize: '12px', fontWeight: 'bold',
-        minWidth: '40px', textAlign: 'right',
-      });
-      barWrap.appendChild(barBg);
-      barWrap.appendChild(progEl);
-
-      card.appendChild(topRow);
-      card.appendChild(mobRow);
-      card.appendChild(descEl);
-      card.appendChild(barWrap);
-      listEl.appendChild(card);
-    });
-
-    if (statusEl) statusEl.textContent = '';
-  };
-
-  function fetchQuest() {
-    dsk.questHub.waiting = true;
-
-    blockQuestDialog(800);
-
-    const statusEl = qhPanel?.querySelector('[data-qh="status"]');
-    if (statusEl) statusEl.textContent = 'Carregando...';
-
-    _originalSend({ type: 'c', r: 'qs' });
-  }
-
-  function makeBtn(txt, color, fn, extraAttr) {
-    const b = document.createElement('button');
-    b.textContent = txt;
-    if (extraAttr) Object.entries(extraAttr).forEach(([k, v]) => b.dataset[k] = v);
-    Object.assign(b.style, {
-      flex: '1', padding: '7px 0', borderRadius: '7px',
-      border: `1px solid ${color}`, background: '#0f151b',
-      color: color, cursor: 'pointer', fontFamily: '"Segoe UI", Verdana, sans-serif',
-      fontSize: '11px', fontWeight: 'bold',
-    });
-    b.onmouseenter = () => b.style.background = '#1b242d';
-    b.onmouseleave = () => b.style.background = '#0f151b';
-    b.onclick = fn;
-    return b;
-  }
-
-  function createPanel() {
-    if (qhPanel) { removePanel(); return; }
-
-    qhPanel = document.createElement('div');
-    Object.assign(qhPanel.style, {
-      position: 'fixed', top: '80px', left: '50%',
-      transform: 'translateX(-50%)',
-      width: '300px',
-      background: '#11171d', border: '1px solid #01ffe6',
-      borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.8)',
-      zIndex: '99997', fontFamily: '"Segoe UI", Verdana, sans-serif', userSelect: 'none',
-    });
-
-    const header = document.createElement('div');
-    Object.assign(header.style, {
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '8px 10px', background: '#2a2a10',
-      borderRadius: '10px 10px 0 0', cursor: 'move', borderBottom: '1px solid #01ffe6',
-    });
-    const title = document.createElement('span');
-    title.textContent = '📜 Quest Hub';
-    Object.assign(title.style, { color: '#01ffe6', fontWeight: 'bold', fontSize: '13px' });
-    const closeBtn = document.createElement('button');
-    closeBtn.textContent = '✕';
-    Object.assign(closeBtn.style, {
-      background: 'none', border: 'none', color: '#aaa',
-      cursor: 'pointer', fontSize: '15px', padding: '0 2px',
-    });
-    closeBtn.onclick = () => removePanel();
-    header.appendChild(title);
-    header.appendChild(closeBtn);
-
-    let dragging = false, ox = 0, oy = 0;
-    const _getXY = e => e.touches ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : { x: e.clientX, y: e.clientY };
-    header.addEventListener('mousedown', _startDrag);
-    header.addEventListener('touchstart', _startDrag, { passive: false });
-    function _startDrag(e) {
-      if (e.target === closeBtn) return;
-      e.preventDefault(); dragging = true;
-      const _xy = _getXY(e);
-      const r   = qhPanel.getBoundingClientRect();
-      ox = _xy.x - r.left;
-      oy = _xy.y - r.top;
-      qhPanel.style.transform = 'none';
-    }
-    const _mvFn = e => {
-      if (!dragging) return;
-      const _xy = _getXY(e);
-      qhPanel.style.left = (_xy.x - ox) + 'px';
-      qhPanel.style.top  = (_xy.y - oy) + 'px';
-    };
-    const _upFn = () => { dragging = false; };
-    window.addEventListener('mousemove',  _mvFn);
-    window.addEventListener('touchmove',  _mvFn, { passive: false });
-    window.addEventListener('mouseup',    _upFn);
-    window.addEventListener('touchend',   _upFn);
-
-    const body = document.createElement('div');
-    Object.assign(body.style, {
-      padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '8px',
-    });
-
-    const statusEl = document.createElement('div');
-    statusEl.dataset.qh = 'status';
-    statusEl.textContent = 'Carregando...';
-    Object.assign(statusEl.style, { color: '#888', fontSize: '10px', textAlign: 'center' });
-    body.appendChild(statusEl);
-
-    const listEl = document.createElement('div');
-    listEl.dataset.qh = 'list';
-    Object.assign(listEl.style, {
-      display: 'flex', flexDirection: 'column', gap: '8px',
-      maxHeight: '320px', overflowY: 'auto',
-    });
-    body.appendChild(listEl);
-
-    const btnRow = document.createElement('div');
-    Object.assign(btnRow.style, {
-      display: 'flex', gap: '6px',
-      borderTop: '1px solid #333', paddingTop: '8px',
-    });
-
-    btnRow.appendChild(makeBtn('↺ Atualizar', '#0cf', () => fetchQuest()));
-
-    btnRow.appendChild(makeBtn('🎲 Reroll', '#fa0', () => {
-      _originalSend({ type: 'chat', data: '/reroll' });
-      dsk.localMsg('Quest Hub: reroll enviado!', '#fa0');
-      setTimeout(() => fetchQuest(), 1500);
-    }));
-
-    const hudBtn = makeBtn(
-      dsk.questHud.enabled ? '👁 HUD: ON' : '👁 HUD: OFF',
-      dsk.questHud.enabled ? '#5f5' : '#aaa',
-      () => {
-        dsk.commands['/questtext']?.();
-        qhUpdateHudBtn();
-      }
-    );
-    hudBtn.dataset.qh = 'hudBtn';
-    btnRow.appendChild(hudBtn);
-
-    body.appendChild(btnRow);
-    qhPanel.appendChild(header);
-    qhPanel.appendChild(body);
-    document.body.appendChild(qhPanel);
-
-    fetchQuest();
-  }
-
-  function removePanel() {
-    if (qhPanel) { qhPanel.remove(); qhPanel = null; }
-  }
-
-  dsk.setCmd('/questhub', () => {
-    if (qhPanel) { removePanel(); dsk.localMsg('Quest Hub: Fechado', '#f55'); }
-    else         { createPanel(); dsk.localMsg('Quest Hub: Aberto',  '#5f5'); }
-  });
-})();
+let qhLista = null, qhStatus = null, qhHud = null;
+function qhPedir() {
+  dsk.questHub.waiting = true;
+  blockQuestDialog(800);
+  if (qhStatus) qhStatus.textContent = 'Buscando suas missões…';
+  _originalSend({ type: 'c', r: 'qs' });
+}
+window.qhUpdateHudBtn = () => {
+  if (!qhHud || !document.getElementById('skymer-questpainel')) return;
+  const on = !!dsk.questHud.enabled;
+  qhHud.textContent = on ? 'Na tela: sim' : 'Na tela: não';
+  qhHud.classList.toggle('sel', on);
+};
+window.qhRender = () => {
+  if (!qhLista || !document.getElementById('skymer-questpainel')) return;
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
+  const data = dsk.questHub.data;
+  if (qhStatus) qhStatus.textContent = '';
+  if (!data || !Object.keys(data).length) { qhLista.replaceChildren(el('div', 'p-info', 'Nenhuma missão ativa.')); return; }
+  qhLista.replaceChildren(...Object.entries(data).filter(([, q]) => q).map(([cat, q]) => {
+    const prog = q.prog || '0/0';
+    const [a, b] = prog.split('/');
+    const atual = parseInt(a) || 0, total = parseInt(b) || 1;
+    const pct = Math.min(100, Math.round(atual / total * 100));
+    const bicho = ((q.desc || '').match(/Defeat (?:a |an )?(.+?) \d+/i) || [])[1];
+    const c = el('div', 'p-caixa');
+    const l1 = el('div', 'p-lin'); l1.style.minHeight = '0';
+    const nome = el('span', null, q.name || 'Missão'); nome.style.cssText = 'flex:1;font-weight:600;color:var(--sk-t1)';
+    const tipo = el('span', 'p-info', cat.charAt(0).toUpperCase() + cat.slice(1)); tipo.style.fontSize = '11px';
+    l1.append(nome, tipo);
+    c.append(l1);
+    if (bicho) c.append(el('div', 'p-info', `Alvo: ${bicho}`));
+    if (q.desc) { const d = el('div', 'p-info', q.desc); d.style.fontSize = '11px'; c.append(d); }
+    const l3 = el('div', 'p-lin'); l3.style.minHeight = '0';
+    const barra = el('div'); barra.style.cssText = 'flex:1;height:6px;border-radius:3px;background:var(--sk-bg);overflow:hidden';
+    const fill = el('div'); fill.style.cssText = `height:100%;width:${pct}%;background:var(--sk-ac)`;
+    barra.append(fill);
+    const n = el('span', 'p-val', prog); n.style.fontSize = '12px';
+    l3.append(barra, n);
+    c.append(l3);
+    return c;
+  }));
+};
+dsk.questPainel = skMiniPainel('skymer-questpainel', 'Missões', 'pergaminho', (corpo, el) => {
+  qhStatus = el('div', 'p-info');
+  qhLista = el('div'); qhLista.style.cssText = 'display:flex;flex-direction:column;gap:6px';
+  const bs = el('div', 'p-btns');
+  const bAtu = el('button', 'p-b', 'Atualizar'); bAtu.onclick = () => qhPedir();
+  const bTroca = el('button', 'p-b', 'Trocar missão');
+  bTroca.title = 'Usa o /reroll do jogo';
+  bTroca.onclick = () => { _originalSend({ type: 'chat', data: '/reroll' }); dsk.localMsg('Missões: pedido de troca enviado', '#9cf'); setTimeout(qhPedir, 1500); };
+  qhHud = el('button', 'p-b'); qhHud.onclick = () => { dsk.commands['/questtext']?.(); window.qhUpdateHudBtn(); };
+  [bAtu, bTroca, qhHud].forEach(b => { b.style.flex = '1'; bs.append(b); });
+  corpo.append(qhStatus, qhLista, bs);
+  setTimeout(() => { window.qhUpdateHudBtn(); qhPedir(); }, 0);
+  return () => window.qhUpdateHudBtn();
+});
+dsk.questManager = skGerente(dsk.questPainel, 'skymer-questpainel');
+dsk.setCmd('/questhub', () => dsk.questPainel());
 
 dsk.autoTool = {
   enabled: localStorage.getItem('dsk_autotool') !== '0',
